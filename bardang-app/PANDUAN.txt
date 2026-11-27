@@ -1,0 +1,88 @@
+APLIKASI BARDANG BAZNAS RI — PANDUAN PASANG
+Sistem Informasi Barang dan Administrasi Gudang
+==========================================
+
+Isi folder ini adalah aplikasi BARDANG yang bisa dipasang (di-install) di HP Android, iPhone,
+dan laptop Windows/Mac. Aplikasi ini membuka aplikasi Gudang (Google Apps Script) dalam
+jendela sendiri dengan ikon BARDANG, tanpa bilah alamat browser.
+
+Isi folder:
+  index.html             halaman aplikasi
+  manifest.webmanifest   nama, ikon, dan warna aplikasi
+  sw.js                  agar ikon & layar pembuka tetap tampil saat offline
+  icons/                 ikon aplikasi
+
+Bila alamat aplikasi Gudang berubah (deployment baru dengan URL lain), ubah APP_URL di index.html.
+
+
+LANGKAH 1 — Ubah Code.gs (sekali)
+---------------------------------
+PENTING agar alamat aplikasi tidak berubah-ubah: setiap memperbarui kode, JANGAN pilih
+"New deployment". Pilih Deploy → Manage deployments → Edit (ikon pensil) → Version: New version
+→ Deploy. Dengan cara ini URL /exec tetap sama selamanya.
+Pastikan pengaturan deployment:
+  Execute as      : Me
+  Who has access  : Anyone
+(Akses "Anyone" aman: aplikasi tetap meminta username & password BARDANG.)
+
+
+LANGKAH 2 — Taruh folder ini di internet (gratis & permanen)
+-------------------------------------------------------------
+PILIHAN A — GitHub Pages (disarankan: permanen, gratis, mudah diperbarui)
+  1. Buat akun di https://github.com (pakai email kantor), lalu masuk.
+  2. Klik tombol "+" kanan atas → New repository.
+       Repository name : bardang-baznas-ri
+       Public          : dipilih  (wajib untuk GitHub Pages gratis)
+     → Create repository.
+  3. Klik tautan "uploading an existing file".
+     Buka folder bardang-app di komputer, pilih SEMUA isinya (index.html, manifest.webmanifest,
+     sw.js, PANDUAN.txt, dan folder icons), lalu seret ke halaman GitHub → Commit changes.
+     (Yang diunggah ISI folder, bukan folder bardang-app-nya.)
+  4. Settings → Pages → Branch: main, folder: / (root) → Save.
+  5. Tunggu ±1–2 menit, muat ulang halaman Pages. Alamat aplikasi muncul di atas, mis.
+       https://NAMA-AKUN.github.io/bardang-baznas-ri/
+
+  Bila alamat Apps Script berubah: buka index.html di GitHub → ikon pensil → ganti APP_URL →
+  Commit changes. Aplikasi yang sudah terpasang di HP/laptop ikut berubah sendiri.
+
+PILIHAN B — Netlify Drop (paling cepat, ±1 menit)
+  1. Buka https://app.netlify.com/drop dan DAFTAR/MASUK dulu (bisa pakai akun Google)
+     — situs yang diunggah tanpa akun dihapus otomatis.
+  2. Seret FOLDER bardang-app ke halaman itu.
+  3. Site configuration → Change site name → bardang-baznas-ri
+     → alamatnya menjadi https://bardang-baznas-ri.netlify.app
+  Bila alamat Apps Script berubah: ubah APP_URL di index.html, lalu seret ulang foldernya
+  ke tab Deploys situs tersebut.
+
+
+LANGKAH 3 — Pasang aplikasinya
+------------------------------
+Bagikan alamat dari Langkah 2 ke pegawai.
+
+  Laptop (Chrome / Edge):
+    Buka alamatnya → klik ikon "Install" (⊕) di ujung kanan bilah alamat → Install.
+    BARDANG muncul di Start Menu / Desktop / Dock dan terbuka di jendela sendiri.
+
+  HP Android (Chrome):
+    Buka alamatnya → menu ⋮ → "Instal aplikasi" / "Tambahkan ke layar utama".
+
+  iPhone / iPad (Safari):
+    Buka alamatnya → tombol Bagikan (kotak dengan panah ke atas) → "Tambahkan ke Layar Utama".
+
+
+LANGKAH 4 (opsional) — File APK Android untuk dibagikan
+-------------------------------------------------------
+  1. Buka https://www.pwabuilder.com
+  2. Masukkan alamat dari Langkah 2 → Start.
+  3. Package For Stores → Android → Generate Package → Download.
+  4. Di dalam file zip ada file .apk — kirim ke HP, buka, lalu izinkan "Instal dari sumber tidak dikenal".
+  Simpan juga file "signing.keystore" & "signing-key-info.txt" dari zip itu baik-baik:
+  dibutuhkan untuk memperbarui APK atau mengunggahnya ke Google Play di kemudian hari.
+  Windows: di PWABuilder pilih Windows untuk paket .msix (perlu langkah tambahan sertifikat).
+
+
+CATATAN
+-------
+- Aplikasi tetap butuh internet; data selalu dibaca & disimpan langsung di Google Sheets.
+- Perubahan aplikasi Gudang (Apps Script) langsung terlihat di aplikasi — tidak perlu pasang ulang.
+- Bila aplikasi tidak terbuka di dalam BARDANG, tombol "Buka di browser" tetap bisa dipakai.
