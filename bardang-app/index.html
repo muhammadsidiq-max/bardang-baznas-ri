@@ -100,8 +100,34 @@
 
   <script>
     // Alamat aplikasi Gudang (Google Apps Script → Deploy → Manage deployments → Web app URL).
-    // GANTI tulisan TEMPEL_LINK_EXEC_DI_SINI dengan link resmi (diawali AKfycbwSHk…), tanda petik jangan dihapus.
-    const APP_URL = 'https://script.google.com/macros/s/AKfycby7mA5SAw0lpgOUoFkvT4_Iwy6sOX8SZ4frkM18FfuG_5hckbd6Zs9wCiMzKWTZe2q2/exec';
+    // ID_PUSAT = bagian di antara /s/ dan /exec pada link aplikasi BARDANG pusat. Jangan diubah.
+    const ID_PUSAT = 'AKfycby7mA5SAw0lpgOUoFkvT4_Iwy6sOX8SZ4frkM18FfuG_5hckbd6Zs9wCiMzKWTZe2q2';
+
+    // DAFTAR BAZNAS DAERAH. Hanya yang tercantum di sini yang bisa dibuka lewat link ini.
+    // Tambah satu baris per daerah: 'kode': { nama: 'Nama daerah', id: 'ID dari link /exec daerah' },
+    // Link untuk daerah: https://muhammadsidiq-max.github.io/bardang-baznas-ri/bardang-app/?d=kode
+    const DAERAH = {
+      // 'jabar': { nama: 'BAZNAS Provinsi Jawa Barat', id: 'AKfycb...' },
+    };
+
+    // ?d=kode → buka aplikasi daerah itu dan diingat di perangkat ini; ?d=pusat → kembali ke pusat.
+    const KODE = (function () {
+      let k = '';
+      try { k = String(new URLSearchParams(location.search).get('d') || '').toLowerCase().trim(); } catch (e) { /* abaikan */ }
+      try {
+        if (k === 'pusat') { localStorage.removeItem('bardang_daerah'); k = ''; }
+        else if (k && DAERAH[k]) localStorage.setItem('bardang_daerah', k);
+        else if (!k) k = localStorage.getItem('bardang_daerah') || '';
+      } catch (e) { /* penyimpanan tidak tersedia */ }
+      return Object.prototype.hasOwnProperty.call(DAERAH, k) ? k : '';
+    })();
+    const APP_URL = 'https://script.google.com/macros/s/' + (KODE ? DAERAH[KODE].id : ID_PUSAT) + '/exec';
+    if (KODE) {
+      const nm = DAERAH[KODE].nama;
+      document.title = 'BARDANG ' + nm;
+      document.querySelectorAll('.judul span').forEach(function (el) { el.textContent = nm; });
+      document.getElementById('app').title = 'BARDANG ' + nm;
+    }
 
     const frame = document.getElementById('app');
     const muat = document.getElementById('muat');
