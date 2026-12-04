@@ -271,5 +271,84 @@
     }
     mulai();
   </script>
+
+  <!-- Pemindai kamera BARDANG: berjalan di halaman ini (boleh memakai kamera), hasilnya dikirim ke aplikasi -->
+  <div id="pindai" class="pindai hidden" role="dialog" aria-modal="true" aria-label="Scan barcode">
+    <div class="pindai-atas"><b id="pindai-judul">Scan barcode</b><button type="button" id="pindai-tutup" aria-label="Tutup">Tutup ✕</button></div>
+    <div id="pindai-kamera"></div>
+    <p id="pindai-status">Menyiapkan kamera…</p>
+  </div>
+  <style>
+    .pindai { position: fixed; inset: 0; z-index: 9999; background: #07140F; color: #fff; display: flex; flex-direction: column; font-family: system-ui, Arial, sans-serif; }
+    .pindai.hidden { display: none; }
+    .pindai-atas { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); }
+    .pindai-atas b { font-size: 17px; }
+    .pindai-atas button { background: #F4C430; color: #0E4D36; border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 15px; }
+    #pindai-kamera { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #pindai-kamera video { width: 100% !important; height: auto !important; max-height: 100%; object-fit: cover; }
+    #pindai-status { margin: 0; padding: 14px 16px; padding-bottom: max(18px, env(safe-area-inset-bottom)); text-align: center; font-size: 15px; background: #0E4D36; }
+    #pindai-status.ok { background: #13704F; } #pindai-status.err { background: #8E2A1F; }
+  </style>
+  <script>
+    (function () {
+      var LIB = ['https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js', 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'];
+      var el = document.getElementById('pindai'), stat = document.getElementById('pindai-status');
+      var cam = null, sumber = null, asal = '', terus = false, akhir = '', waktu = 0, janji = null;
+      function sah(o) { return /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(o) || /^https:\/\/script\.google\.com$/.test(o); }
+      function muat() {
+        if (window.Html5Qrcode) return Promise.resolve();
+        if (janji) return janji;
+        janji = LIB.reduce(function (p, u) {
+          return p.catch(function () {
+            return new Promise(function (ok, gagal) { var sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = gagal; document.head.appendChild(sc); });
+          });
+        }, Promise.reject()).catch(function (e) { janji = null; throw e; });
+        return janji;
+      }
+      function kirim(pesan) { try { if (sumber) sumber.postMessage(pesan, asal); } catch (e) { } }
+      function tutup(kabari) {
+        var c = cam; cam = null;
+        if (c) { try { c.stop().then(function () { c.clear(); }).catch(function () { }); } catch (e) { } }
+        el.classList.add('hidden');
+        if (kabari) kirim({ bardang: 'scan-tutup' });
+      }
+      function buka(judul) {
+        document.getElementById('pindai-judul').textContent = judul || 'Scan barcode';
+        stat.textContent = 'Menyiapkan kamera…'; stat.className = '';
+        el.classList.remove('hidden');
+        if (cam) return;
+        muat().then(function () {
+          if (el.classList.contains('hidden')) return;
+          cam = new Html5Qrcode('pindai-kamera', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+          return cam.start({ facingMode: 'environment' }, {
+            fps: 12, disableFlip: true,
+            qrbox: function (w, h) { return { width: Math.max(160, Math.floor(Math.min(w * 0.88, 440))), height: Math.max(90, Math.floor(Math.min(h * 0.45, 220))) }; }
+          }, function (teks) {
+            var now = Date.now();
+            if (teks === akhir && now - waktu < 1800) return;
+            akhir = teks; waktu = now;
+            try { navigator.vibrate && navigator.vibrate(60); } catch (e) { }
+            kirim({ bardang: 'scan-hasil', teks: teks });
+            stat.textContent = '✓ ' + teks + (terus ? ' — scan barang berikutnya, atau tekan Tutup bila selesai' : ''); stat.className = 'ok';
+            if (!terus) setTimeout(function () { tutup(false); }, 350);
+          }, function () { }).then(function () {
+            stat.textContent = 'Arahkan kamera ke barcode (jarak ±10–20 cm).';
+          });
+        }).catch(function (e) {
+          cam = null;
+          stat.textContent = 'Kamera tidak bisa dibuka (' + ((e && e.message) || e) + '). Izinkan kamera untuk aplikasi ini, atau tutup lalu pakai Foto barcode.';
+          stat.className = 'err';
+        });
+      }
+      document.getElementById('pindai-tutup').addEventListener('click', function () { tutup(true); });
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (!d || typeof d !== 'object' || !d.bardang || !sah(e.origin)) return;
+        if (d.bardang === 'scan-cek') { try { e.source.postMessage({ bardang: 'scan-siap' }, e.origin); } catch (x) { } }
+        else if (d.bardang === 'scan-minta') { sumber = e.source; asal = e.origin; terus = !!d.terus; akhir = ''; buka(d.judul); }
+        else if (d.bardang === 'scan-stop') { if (e.source === sumber) tutup(false); }
+      });
+    })();
+  </script>
 </body>
 </html>
