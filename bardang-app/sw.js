@@ -1,6 +1,6 @@
 /* Service worker BARDANG: menyimpan tampilan pembuka & ikon agar aplikasi bisa dibuka walau offline.
    Data gudang tidak disimpan di perangkat — selalu dibaca langsung dari server (Google Apps Script). */
-const CACHE = 'bardang-v6'; // naikkan setiap index.html diubah
+const CACHE = 'bardang-v7'; // naikkan setiap index.html diubah
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/apple-touch-icon.png', './icons/favicon.png', './icons/logo-baznas.png',
   './icons/icon-maskable-512.png', './icons/ilustrasi-gudang.svg'];
