@@ -110,23 +110,39 @@
       // 'jabar': { nama: 'BAZNAS Provinsi Jawa Barat', id: 'AKfycb...' },
     };
 
-    // ?d=kode → buka aplikasi daerah itu dan diingat di perangkat ini; ?d=pusat → kembali ke pusat.
-    const KODE = (function () {
-      let k = '';
-      try { k = String(new URLSearchParams(location.search).get('d') || '').toLowerCase().trim(); } catch (e) { /* abaikan */ }
+    // Pilihan aplikasi yang dibuka (diingat di perangkat ini):
+    //   ?d=kode   → daerah yang terdaftar di DAERAH (nama tampil)
+    //   ?app=ID   → aplikasi BARDANG daerah mana pun; link ini dibuat otomatis oleh aplikasi daerah (Pengaturan)
+    //   ?d=pusat  → kembali ke BARDANG pusat
+    const POLA_ID = /^AKfyc[\w-]{20,120}$/;
+    const PILIH = (function () {
+      let q = null;
+      try { q = new URLSearchParams(location.search); } catch (e) { /* abaikan */ }
+      const d = String((q && q.get('d')) || '').toLowerCase().trim();
+      const app = String((q && q.get('app')) || '').trim();
       try {
-        if (k === 'pusat') { localStorage.removeItem('bardang_daerah'); k = ''; }
-        else if (k && DAERAH[k]) localStorage.setItem('bardang_daerah', k);
-        else if (!k) k = localStorage.getItem('bardang_daerah') || '';
+        if (d === 'pusat') { localStorage.removeItem('bardang_daerah'); localStorage.removeItem('bardang_app'); return null; }
+        if (d && Object.prototype.hasOwnProperty.call(DAERAH, d)) {
+          localStorage.setItem('bardang_daerah', d); localStorage.removeItem('bardang_app');
+          return { id: DAERAH[d].id, nama: DAERAH[d].nama };
+        }
+        if (POLA_ID.test(app) && app !== ID_PUSAT) {
+          localStorage.setItem('bardang_app', app); localStorage.removeItem('bardang_daerah');
+          return { id: app, nama: 'Aplikasi Daerah' };
+        }
+        const k = localStorage.getItem('bardang_daerah') || '';
+        if (k && Object.prototype.hasOwnProperty.call(DAERAH, k)) return { id: DAERAH[k].id, nama: DAERAH[k].nama };
+        const a2 = localStorage.getItem('bardang_app') || '';
+        if (POLA_ID.test(a2) && a2 !== ID_PUSAT) return { id: a2, nama: 'Aplikasi Daerah' };
       } catch (e) { /* penyimpanan tidak tersedia */ }
-      return Object.prototype.hasOwnProperty.call(DAERAH, k) ? k : '';
+      if (POLA_ID.test(app) && app !== ID_PUSAT) return { id: app, nama: 'Aplikasi Daerah' };
+      return null;
     })();
-    const APP_URL = 'https://script.google.com/macros/s/' + (KODE ? DAERAH[KODE].id : ID_PUSAT) + '/exec';
-    if (KODE) {
-      const nm = DAERAH[KODE].nama;
-      document.title = 'BARDANG ' + nm;
-      document.querySelectorAll('.judul span').forEach(function (el) { el.textContent = nm; });
-      document.getElementById('app').title = 'BARDANG ' + nm;
+    const APP_URL = 'https://script.google.com/macros/s/' + (PILIH ? PILIH.id : ID_PUSAT) + '/exec';
+    if (PILIH) {
+      document.title = 'BARDANG ' + PILIH.nama;
+      document.querySelectorAll('.judul span').forEach(function (el) { el.textContent = PILIH.nama; });
+      document.getElementById('app').title = 'BARDANG ' + PILIH.nama;
     }
 
     const frame = document.getElementById('app');
