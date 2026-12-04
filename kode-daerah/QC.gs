@@ -779,6 +779,10 @@ function mandiriSelesai_(user, p) {
   const kodeDok = kodeSerah_(g0.nomor, g0.mod);
   const url1 = simpanFotoSerah_(p.foto1, kodeDok + (g0.mod === 'keluar' ? ' - Surat Perintah' : ' - BAST') + ' - ' + (g0.rows[0].pic || ''));
   const url2 = simpanFotoSerah_(p.foto2, kodeDok + (g0.mod === 'keluar' ? ' - BAST' : ' - Barang') + ' - ' + (g0.rows[0].pic || ''));
+  // Foto barang tambahan (boleh lebih dari satu, maks. 8)
+  const urlLain = (Array.isArray(p.fotoLain) ? p.fotoLain : []).slice(0, 8).map(function (f, i) {
+    return simpanFotoSerah_(f, kodeDok + ' - Foto barang ' + (i + 1) + ' - ' + (g0.rows[0].pic || ''));
+  }).filter(String);
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi.');
   let hasil;
@@ -792,7 +796,8 @@ function mandiriSelesai_(user, p) {
     const hariIni = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
     const jam = Utilities.formatDate(new Date(), tz_(), 'HH:mm');
     const oleh = admin ? user.username : (MANDIRI + ' — ' + String(g.rows[0].pic || 'pengisi form').slice(0, 60));
-    const bukti = [url1 ? (g.mod === 'keluar' ? 'foto Surat Perintah: ' : 'foto BAST: ') + url1 : '', url2 ? (g.mod === 'keluar' ? 'foto BAST: ' : 'foto barang: ') + url2 : ''].filter(String).join(' · ');
+    const bukti = [url1 ? (g.mod === 'keluar' ? 'foto Surat Perintah: ' : 'foto BAST: ') + url1 : '', url2 ? (g.mod === 'keluar' ? 'foto BAST: ' : 'foto barang: ') + url2 : '',
+      urlLain.length ? 'foto barang lain: ' + urlLain.join(' ') : ''].filter(String).join(' · ');
     aktif.forEach(function (x) {
       const o = { 'Status Serah Terima': S.ok, 'Tanggal Serah Terima': toDate_(hariIni), 'Dikonfirmasi Oleh': oleh };
       const lampBast = g.mod === 'keluar' ? url2 : url1;
@@ -805,18 +810,18 @@ function mandiriSelesai_(user, p) {
     hasil = { sudah: false, info: ringkasSerah_(cariSerah_(p.kode), admin) };
   } finally { lock.releaseLock(); }
   try { refreshStokSheet_(); if (g0.mod === 'masuk' && typeof formSyncPersediaan_ === 'function') formSyncPersediaan_(); } catch (e) { /* abaikan */ }
-  if (!admin) kabarSerahMandiri_(hasil.info, url1, url2);
+  if (!admin) kabarSerahMandiri_(hasil.info, url1, url2, urlLain);
   return hasil;
 }
 
 /** Pemberitahuan ke admin: serah terima mandiri selesai (dengan link foto bukti). */
-function kabarSerahMandiri_(info, url1, url2) {
+function kabarSerahMandiri_(info, url1, url2, urlLain) {
   try {
     const jenis = info.mod === 'keluar' ? 'PENGAMBILAN' : 'PENYERAHAN';
     const barang = info.items.filter(function (x) { return !x.batal; }).map(function (x) { return x.nama + ' — ' + x.qty + ' ' + (x.satuan || ''); });
     const teks = jenis + ' barang mandiri selesai (' + info.kode + ', No. BAST ' + info.nomor + ')\n' +
       'Oleh: ' + (info.pic || '-') + (info.instansi ? ' — ' + info.instansi : '') + '\n' + barang.map(function (b) { return '• ' + b; }).join('\n') +
-      '\nFoto: ' + [url1, url2].filter(String).join('  ') + '\nCek lalu tandai "Sudah dicek" di aplikasi (menu Scan Barcode → Serah terima).';
+      '\nFoto: ' + [url1, url2].concat(urlLain || []).filter(String).join('  ') + '\nCek lalu tandai "Sudah dicek" di aplikasi (menu Scan Barcode → Serah terima).';
     if (typeof emailAdmin_ === 'function') emailAdmin_(jenis + ' mandiri ' + info.kode + ' — ' + (info.pic || ''), teks);
     if (typeof kirimTelegram_ === 'function' && typeof tgSiap_ === 'function' && tgSiap_()) kirimTelegram_(teks);
   } catch (e) { log_({ username: 'sistem' }, 'GAGAL NOTIF SERAH', 'serah terima', e && e.message ? e.message : e); }
