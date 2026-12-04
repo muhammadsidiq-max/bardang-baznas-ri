@@ -395,6 +395,19 @@ function trx_(mod) {
 const FORMAT_TERKUNCI = ['BAST_PREFIX', 'KODE_NP_MASUK', 'KODE_NP_KELUAR', 'NO_KELUAR_FORMAT', 'NO_MASUK_FORMAT', 'DOMAIN_EMAIL'];
 /** Satu-satunya domain email yang boleh mengisi Google Form dan menerima PDF. Tidak bisa diubah dari aplikasi. */
 const DOMAIN_KANTOR = 'baznas.go.id';
+/**
+ * Link pembungkus GitHub (kamera langsung) untuk aplikasi ini. Pusat = link biasa.
+ * Daerah = link yang sama + ?app=<ID deployment daerah>, dibuat otomatis dari link /exec daerah itu sendiri,
+ * jadi pusat tidak perlu mendaftarkan apa pun di GitHub.
+ */
+const PEMBUNGKUS_URL = 'https://muhammadsidiq-max.github.io/bardang-baznas-ri/bardang-app/';
+function linkKamera_() {
+  if (bardangPusat_()) return PEMBUNGKUS_URL;
+  try {
+    const m = String(ScriptApp.getService().getUrl() || '').match(/\/s\/(AKfyc[\w-]{20,120})\/exec/);
+    return m ? PEMBUNGKUS_URL + '?app=' + m[1] : '';
+  } catch (e) { return ''; }
+}
 /** true = ini BARDANG pusat (DB_GUDANG_BAZNAS). false = salinan BAZNAS daerah. */
 function bardangPusat_() { return idSs_() === SPREADSHEET_ID; }
 const ZONA_WAKTU = 'Asia/Jakarta';
@@ -644,14 +657,14 @@ function api(token, action, p) {
     }
     if (action === 'publicDashboard') {
       if (!PUBLIC_DASHBOARD) throw new Error('PUBLIC_DISABLED');
-      return ok_({ dashboard: getDashboard_(), instansi: getSettings_().INSTANSI, credit: APP_CREDIT });
+      return ok_({ dashboard: getDashboard_(), instansi: getSettings_().INSTANSI, credit: APP_CREDIT, linkKamera: linkKamera_() });
     }
     const user = auth_(token);
     switch (action) {
       case 'bootstrap':
         if (typeof pastikanBarcode_ === 'function') { try { pastikanBarcode_(); } catch (e) { /* dicoba lagi lain kali */ } }
         return ok_({ user: user, credit: APP_CREDIT, schema: publicSchema_(), refs: getRefs_(), settings: getSettings_(),
-        formUrl: typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '' });
+        formUrl: typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', linkKamera: linkKamera_() });
       case 'refs': return ok_(getRefs_());
       // Barcode, scan barang keluar, label, dan QC (QC.gs)
       case 'qcInfo': wajibQC_(); return ok_(qcPublik_());
