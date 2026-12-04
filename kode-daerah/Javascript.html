@@ -795,6 +795,7 @@ async function renderPublic() {
     const r = await call('publicDashboard');
     if (!view.isConnected) return; // pengguna sudah pindah ke halaman login
     if (r.credit !== CREDIT) throw new Error(CREDIT_ERR);
+    if (r.linkKamera) S.linkKamera = r.linkKamera;
     // Nama instansi sudah tampil di logo BARDANG (BAZNAS RI)
     drawDashboard(view, r.dashboard, true);
   } catch (e) {
@@ -810,6 +811,7 @@ async function boot() {
     const d = await call('bootstrap');
     if (d.credit !== CREDIT) throw new Error(CREDIT_ERR);
     S.user = d.user; S.schema = d.schema; S.refs = d.refs; S.settings = d.settings; S.formUrl = d.formUrl || ''; S.cache = {};
+    if (d.linkKamera) S.linkKamera = d.linkKamera;
     renderShell();
     go(S.view || 'dashboard');
   } catch (e) {
@@ -3249,6 +3251,17 @@ async function panelPembaruan(box, paksa) {
   box.appendChild(body);
   body.appendChild(h('h3', { style: 'font-size:15px;margin:0' }, 'Versi aplikasi'));
   body.appendChild(h('div', null, 'Versi terpasang: ', h('b', null, i.versi)));
+  if (S.linkKamera) {
+    const salin = h('button', { type: 'button', class: 'btn small' }, 'Salin link');
+    salin.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(S.linkKamera); toast('Link disalin.'); } catch (e) { toast(S.linkKamera); }
+    });
+    body.appendChild(h('div', { class: 'stack', style: 'gap:6px' },
+      h('div', null, h('b', null, 'Link aplikasi untuk HP (kamera langsung): ')),
+      h('a', { href: S.linkKamera, target: '_blank', rel: 'noopener', style: 'word-break:break-all' }, S.linkKamera),
+      h('div', { class: 'hint' }, 'Bagikan link ini ke petugas. Buka di Chrome HP → menu ⋮ → Tambahkan ke layar utama. Scan barcode memakai kamera langsung.'),
+      h('div', { class: 'actions' }, salin)));
+  }
   if (i.pusat) {
     body.appendChild(h('div', { class: 'hint' }, 'Ini BARDANG pusat. Pembaruan untuk BAZNAS daerah diterbitkan lewat folder kode-daerah di GitHub (lihat Pembaruan.gs).'));
     return;
@@ -4256,6 +4269,12 @@ async function bukaScanner(opts) {
         h('span', { class: 'scn-foto-ikon' }, icon('scan')), h('b', null, 'Buka kamera lagi'),
         h('span', null, 'Kamera tampil di layar penuh')));
       return;
+    }
+    // Buka aplikasi lewat pembungkus (kamera langsung). Link dibuat server dari link aplikasi ini sendiri.
+    if (S.linkKamera) {
+      box.appendChild(h('a', { class: 'scn-foto-besar', href: S.linkKamera, target: '_top', rel: 'noopener' },
+        h('span', { class: 'scn-foto-ikon' }, icon('scan')), h('b', null, 'Buka dengan kamera langsung'),
+        h('span', null, 'Aplikasi dibuka ulang dengan kamera aktif. Simpan ke layar utama agar selalu begitu.')));
     }
     box.appendChild(h('label', { class: 'scn-foto-besar', for: 'scn-foto' },
       h('span', { class: 'scn-foto-ikon' }, icon('scan')), h('b', null, 'Foto barcode dengan kamera HP'),
