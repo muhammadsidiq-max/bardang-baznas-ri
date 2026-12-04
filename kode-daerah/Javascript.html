@@ -5179,6 +5179,35 @@ function openMandiri(kodeAwal) {
           info: () => h('div', null, progres.textContent) }), 'primary'))));
 
     // ---------- 2. Foto bukti ----------
+    // Foto barang tambahan: boleh berkali-kali (satu foto per barang), tanpa kembali ke awal
+    function fotoBarangLain() {
+      const MAKS = 8;
+      st.fotoLain = st.fotoLain || [];
+      const inp = h('input', { type: 'file', accept: 'image/' + '*', capture: 'environment', class: 'hidden', id: 'mdr-lain' });
+      const grid = h('div', { class: 'mdr-lain-grid' });
+      const info = h('span', { class: 'muted', style: 'font-size:12.5px' });
+      const gambar = () => {
+        clear(grid);
+        st.fotoLain.forEach((f, i) => grid.appendChild(h('div', { class: 'mdr-lain' },
+          f.preview ? h('img', { src: f.preview, alt: 'Foto barang ' + (i + 1) }) : h('span', null, 'Foto ' + (i + 1)),
+          h('button', { type: 'button', class: 'mdr-lain-hapus', title: 'Hapus foto ini', onclick: () => { st.fotoLain.splice(i, 1); gambar(); } }, '×'))));
+        info.textContent = st.fotoLain.length ? st.fotoLain.length + ' foto barang (maks. ' + MAKS + ')' : 'Opsional. Tekan tombol di bawah untuk setiap barang.';
+      };
+      inp.addEventListener('change', async () => {
+        const files = Array.from(inp.files || []);
+        inp.value = ''; // agar bisa memotret lagi berulang kali
+        for (const f of files) {
+          if (st.fotoLain.length >= MAKS) { toast('Maksimal ' + MAKS + ' foto barang.', true); break; }
+          try { st.fotoLain.push(await fotoKecil(f)); } catch (e) { toast(e.message, true); }
+        }
+        gambar();
+      });
+      gambar();
+      return h('div', { class: 'mdr-foto', style: 'margin-top:10px;width:100%' },
+        h('b', null, 'Foto barang (boleh berkali-kali)'),
+        h('span', { class: 'muted', style: 'font-size:12.5px' }, 'Untuk pengambilan/penyerahan lebih dari satu barang: foto satu per satu.'),
+        grid, info, h('label', { class: 'btn small', for: 'mdr-lain' }, icon('plus'), 'Tambah foto barang'), inp);
+    }
     const fotoInput = (k, judul, hint) => {
       const inp = h('input', { type: 'file', accept: 'image/' + '*,application/pdf', capture: 'environment', class: 'hidden', id: 'mdr-' + k });
       const prev = h('div', { class: 'mdr-foto-prev' }, h('span', { class: 'muted' }, 'Belum ada foto'));
@@ -5198,7 +5227,8 @@ function openMandiri(kodeAwal) {
       h('div', { style: 'flex:1;min-width:0' }, h('b', null, 'Foto bukti'), admin ? h('span', { class: 'muted' }, ' (petugas: opsional)') : null,
         h('div', { class: 'mdr-foto-grid' },
           keluar ? fotoInput('foto1', 'Surat Perintah', 'Sudah ditandatangani Direktur/Kepala Biro.') : fotoInput('foto1', 'BAST', 'Sudah Anda tandatangani.'),
-          keluar ? fotoInput('foto2', 'BAST', 'Sudah Anda tandatangani (PIHAK KEDUA).') : fotoInput('foto2', 'Barang di gudang', 'Barang yang sudah ditaruh & berlabel.')))));
+          keluar ? fotoInput('foto2', 'BAST', 'Sudah Anda tandatangani (PIHAK KEDUA).') : fotoInput('foto2', 'Barang di gudang', 'Barang yang sudah ditaruh & berlabel.')),
+        fotoBarangLain())));
 
     // ---------- 3. Pernyataan & kirim ----------
     const setuju = h('input', { type: 'checkbox', id: 'mdr-setuju' });
@@ -5215,13 +5245,15 @@ function openMandiri(kodeAwal) {
       try {
         const r = await call('mandiriSelesai', { kode: st.kode, pin: st.pin, scan: Array.from(st.scan), setuju: setuju.checked || admin,
           foto1: st.foto.foto1 ? { data: st.foto.foto1.data, mime: st.foto.foto1.mime } : null,
-          foto2: st.foto.foto2 ? { data: st.foto.foto2.data, mime: st.foto.foto2.mime } : null });
+          foto2: st.foto.foto2 ? { data: st.foto.foto2.data, mime: st.foto.foto2.mime } : null,
+          fotoLain: (st.fotoLain || []).map(f => ({ data: f.data, mime: f.mime })) });
         st.info = r.info;
         clear(body); clear(foot);
         body.appendChild(h('div', { class: 'mdr-selesai' }, h('div', { class: 'ok-ic' }, icon('check')),
           h('b', null, r.sudah ? 'Sudah tercatat sebelumnya' : (keluar ? 'Pengambilan tercatat' : 'Penyerahan tercatat')),
           h('span', null, d.kode + ' · ' + fmtN(items.length) + ' jenis barang · ' + new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })),
           h('span', { class: 'muted' }, 'Admin gudang sudah diberi tahu. Jangan lupa tinggalkan dokumen di kotak dokumen gudang. Terima kasih.')));
+        foot.appendChild(btn('Scan BAST berikutnya', 'scan', () => { closeModal(); openMandiri(''); }));
         foot.appendChild(btn('Selesai', null, () => { closeModal(); if (admin && S.view === 'scan') go('scan'); }, 'primary'));
         ['keluar', 'masuk', 'stok', 'master'].forEach(k => delete S.cache[k]);
       } catch (e) { kirim.disabled = false; kirim.lastChild.textContent = keluar ? 'Kirim — barang sudah diambil' : 'Kirim — barang sudah diserahkan'; gagal(e.message); }
