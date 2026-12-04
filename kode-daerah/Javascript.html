@@ -5163,20 +5163,38 @@ function openMandiri(kodeAwal) {
     }
 
     // ---------- 1. Scan label barang ----------
+    // Cocokkan kode label (dari kamera, scanner USB, atau diketik manual)
+    const cocokLabel = t => {
+      const k = String(t).trim().toUpperCase();
+      const x = items.find(i => String(i.barcode).toUpperCase() === k || String(i.kode).toUpperCase() === k);
+      if (!x) return { ok: false, pesan: 'Barang ini TIDAK ada di BAST ' + d.kode + '. ' + (keluar ? 'Ambil barang dengan label yang tertera di daftar.' : '') };
+      if (x.blokir) return { ok: false, pesan: x.nama + ' berstatus ' + x.teks + '. Jangan diambil, hubungi admin gudang.' };
+      const sudah = st.scan.has(x.kode);
+      st.scan.add(x.kode); gambarTabel();
+      return { ok: true, pesan: x.nama + (sudah ? ' (sudah di-scan)' : ' — ' + fmtN(x.qty) + ' ' + (x.satuan || '')) };
+    };
+    // Cadangan bila barcode label tidak bisa di-scan/difoto: ketik kode di bawah barcode label
+    const ketikLabel = h('input', { class: 'input', placeholder: 'Contoh: BRD260001', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Kode label barang', style: 'flex:1;min-width:150px;max-width:260px' });
+    const hasilKetik = h('div', { style: 'font-size:12.5px;margin-top:4px' });
+    const formKetik = h('form', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px', onsubmit: e => {
+      e.preventDefault();
+      const v = ketikLabel.value.trim();
+      if (!v) { hasilKetik.className = 'form-error'; hasilKetik.textContent = 'Ketik kode label dulu.'; return; }
+      const r = cocokLabel(v);
+      hasilKetik.className = r.ok ? 'hint good' : 'form-error';
+      hasilKetik.textContent = (r.ok ? '✓ ' : '') + r.pesan;
+      if (r.ok) ketikLabel.value = '';
+      ketikLabel.focus();
+    } }, ketikLabel, h('button', { type: 'submit', class: 'btn small' }, icon('check'), 'Cocokkan kode'));
     body.appendChild(h('div', { class: 'mdr-langkah' }, h('div', { class: 'mdr-no' }, '2'),
       h('div', { style: 'flex:1;min-width:0' }, h('b', null, 'Scan label setiap barang'), ' ', progres,
         h('p', { class: 'muted' }, keluar ? 'Ambil barang dengan label yang sama persis dengan daftar di atas, lalu scan labelnya.' : 'Tempel label, taruh barang di gudang, lalu scan labelnya.'),
         btn('Scan label barang', 'scan', () => bukaScanner({ judul: 'Scan label barang', terus: true, selesai: 'Selesai scan',
-          onKode: t => {
-            const k = String(t).trim().toUpperCase();
-            const x = items.find(i => String(i.barcode).toUpperCase() === k || String(i.kode).toUpperCase() === k);
-            if (!x) return { ok: false, pesan: 'Barang ini TIDAK ada di BAST ' + d.kode + '. ' + (keluar ? 'Ambil barang dengan label yang tertera di daftar.' : '') };
-            if (x.blokir) return { ok: false, pesan: x.nama + ' berstatus ' + x.teks + '. Jangan diambil, hubungi admin gudang.' };
-            const sudah = st.scan.has(x.kode);
-            st.scan.add(x.kode); gambarTabel();
-            return { ok: true, pesan: x.nama + (sudah ? ' (sudah di-scan)' : ' — ' + fmtN(x.qty) + ' ' + (x.satuan || '')) };
-          },
-          info: () => h('div', null, progres.textContent) }), 'primary'))));
+          onKode: cocokLabel,
+          info: () => h('div', null, progres.textContent) }), 'primary'),
+        h('div', { class: 'muted', style: 'font-size:12.5px;margin-top:10px' }, 'Barcode tidak bisa di-scan atau difoto? Ketik kode yang tercetak di bawah barcode label:'),
+        formKetik, hasilKetik,
+        admin ? h('div', { class: 'hint', style: 'margin-top:8px' }, 'Petugas: boleh langsung tekan Kirim walau label belum di-scan, cukup dengan kode BAST.') : null)));
 
     // ---------- 2. Foto bukti ----------
     // Foto barang tambahan: boleh berkali-kali (satu foto per barang), tanpa kembali ke awal
