@@ -34,17 +34,43 @@ const PENGATURAN_DAERAH = {
 /* ===================== DI PUSAT ===================== */
 
 /**
- * Membuat TEMPLATE BERSIH dari BARDANG pusat. Spreadsheet pusat sama sekali tidak diubah:
- * semua pembersihan dilakukan pada salinan baru.
+ * Membuat TEMPLATE BERSIH dari BARDANG pusat, LENGKAP DENGAN KODE TERBARU.
+ * Yang disalin adalah spreadsheet tempat proyek Apps Script pusat menempel, sehingga seluruh kode
+ * proyek pusat ikut tersalin otomatis (tidak perlu menempel kode satu per satu).
+ * Spreadsheet pusat dan data DB_GUDANG_BAZNAS tidak diubah: semua pembersihan dilakukan pada salinan.
+ * Jalankan setiap ada daerah yang meminta → hasilnya selalu kode pusat yang sedang dipakai.
  */
 function buatTemplateDaerah() {
   const pusat = ss_(); // memastikan dijalankan dari proyek resmi pusat
   if (pusat.getId() !== SPREADSHEET_ID) throw new Error('buatTemplateDaerah hanya dijalankan dari BARDANG pusat (proyek ini membuka ' + pusat.getId() + ').');
 
-  const nama = 'BARDANG - Template BAZNAS Daerah ' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
-  const file = DriveApp.getFileById(SPREADSHEET_ID).makeCopy(nama);
+  let wadah = null;
+  try { wadah = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { /* proyek berdiri sendiri */ }
+  const bawaKode = !!wadah; // proyek menempel di spreadsheet → salin spreadsheet itu, kode ikut
+  const sumberId = bawaKode ? wadah.getId() : SPREADSHEET_ID;
+
+  const nama = 'BARDANG - Template BAZNAS Daerah ' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HHmm');
+  // Properti skrip pusat (ID form, token, rahasia PIN) jangan sampai ikut tersalin bersama kode:
+  // dikosongkan sebentar selama penyalinan (kunci skrip dipegang agar tidak ada proses lain), lalu dikembalikan.
+  const props = PropertiesService.getScriptProperties();
+  const simpan = props.getProperties();
+  try { CacheService.getScriptCache().put('CADANGAN_PROPERTI', JSON.stringify(simpan), 21600); } catch (e) { /* cadangan tambahan saja */ }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let file;
+  try {
+    if (bawaKode) props.deleteAllProperties();
+    file = DriveApp.getFileById(sumberId).makeCopy(nama);
+  } finally {
+    if (bawaKode) props.setProperties(simpan, true);
+    lock.releaseLock();
+  }
+  if (Object.keys(props.getProperties()).length !== Object.keys(simpan).length) {
+    Logger.log('⚠️ Properti skrip pusat belum kembali lengkap. Segera jalankan pulihkanPropertiPusat.');
+  }
+
   const t = SpreadsheetApp.openById(file.getId());
-  if (t.getId() === SPREADSHEET_ID) throw new Error('Salinan gagal dibuat.'); // pengaman: jangan pernah membersihkan pusat
+  if (t.getId() === SPREADSHEET_ID || t.getId() === sumberId) throw new Error('Salinan gagal dibuat.'); // pengaman
 
   bukaSemuaKunciSheet_(t);
   const n = kosongkanData_(t);
@@ -55,21 +81,43 @@ function buatTemplateDaerah() {
   t.addDeveloperMetadata(PENANDA_TEMPLATE, 'Ya', SpreadsheetApp.DeveloperMetadataVisibility.DOCUMENT);
   SpreadsheetApp.flush();
 
-  const bound = (function () { try { const a = SpreadsheetApp.getActiveSpreadsheet(); return !!a && a.getId() === SPREADSHEET_ID; } catch (e) { return false; } })();
-  Logger.log('✓ Template bersih dibuat: ' + nama + ' (' + n + ' baris data pusat tidak ikut).');
-  Logger.log('  Buka template : ' + t.getUrl());
-  Logger.log('  Link untuk daerah ("Buat salinan"): https://docs.google.com/spreadsheets/d/' + t.getId() + '/copy');
-  Logger.log('LANGKAH BERIKUTNYA DI TEMPLATE (sekali):');
-  if (bound) {
-    Logger.log('  1. Buka template → Ekstensi → Apps Script → Setelan proyek (ikon gerigi) → Properti skrip:');
-    Logger.log('     bila ada isinya, hapus semua (agar token/ID pusat tidak ikut tersalin).');
-  } else {
-    Logger.log('  1. Proyek pusat tidak menempel di spreadsheet, jadi kode belum ikut. Buka template → Ekstensi → Apps Script,');
-    Logger.log('     buat file dengan nama yang sama persis lalu tempel semua kode BARDANG (Code.gs, Daerah.gs, dst.). Simpan.');
+  // Akses: siapa saja yang punya link boleh MELIHAT (lalu Buat salinan). Bila dilarang kebijakan kantor, coba BAZNAS saja.
+  let akses = '';
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); akses = 'Siapa saja yang memiliki link (Pelihat)'; }
+  catch (e) {
+    try { file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); akses = 'hanya akun BAZNAS (kebijakan kantor melarang berbagi ke luar)'; }
+    catch (e2) { akses = 'BELUM dibagikan: atur manual lewat tombol Bagikan'; }
   }
-  Logger.log('  2. Bagikan template: Bagikan → Akses umum → "BAZNAS" (atau siapa saja dengan link) → Pelihat. JANGAN beri akses Editor.');
-  Logger.log('  3. Bagikan juga dokumen template BAST & Surat Perintah sebagai Pelihat agar bisa disalin oleh daerah.');
-  Logger.log('  4. Kirim link "Buat salinan" di atas ke BAZNAS daerah, bersama panduan pemasangan.');
+  // Dokumen template BAST & Surat Perintah dibagikan sebagai Pelihat agar bisa disalin daerah
+  ['TEMPLATE_BAST_ID', 'TEMPLATE_SPPB_ID'].forEach(function (k) {
+    const id = String(getSettings_()[k] || SETTING_DEFAULTS[k] || '').match(/[\w-]{25,}/);
+    if (!id) return;
+    try {
+      const f = DriveApp.getFileById(id[0]);
+      if (f.getSharingAccess() === DriveApp.Access.PRIVATE) {
+        try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }
+        catch (e) { f.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); }
+      }
+    } catch (e) { Logger.log('⚠️ ' + k + ' belum bisa dibagikan otomatis: bagikan manual sebagai Pelihat.'); }
+  });
+
+  Logger.log('✓ Template dibuat: ' + nama + ' (' + n + ' baris data lama dikosongkan, tidak ikut).');
+  Logger.log(bawaKode ? '✓ Seluruh kode Apps Script pusat ikut tersalin (versi ' + BARDANG_VERSI + ').'
+    : '⚠️ Proyek pusat tidak menempel di spreadsheet: kode TIDAK ikut. Tempel kode manual di template (Ekstensi → Apps Script).');
+  Logger.log('✓ Akses template: ' + akses);
+  Logger.log('================ KIRIM KE DAERAH ================');
+  Logger.log('Link aplikasi ("Buat salinan"): https://docs.google.com/spreadsheets/d/' + t.getId() + '/copy');
+  Logger.log('Link panduan: https://claude.ai/artifact/A599XxixRmpgmB3ob9JmrA');
+  Logger.log('(Template untuk dibuka sendiri: ' + t.getUrl() + ' — jangan Jalankan/Terapkan apa pun di sana.)');
+}
+
+/** Darurat: kembalikan properti skrip pusat dari cadangan bila buatTemplateDaerah terhenti di tengah jalan (berlaku 6 jam). */
+function pulihkanPropertiPusat() {
+  const j = CacheService.getScriptCache().get('CADANGAN_PROPERTI');
+  if (!j) { Logger.log('Cadangan tidak ditemukan (lebih dari 6 jam, atau tidak pernah dibuat).'); return; }
+  const d = JSON.parse(j);
+  PropertiesService.getScriptProperties().setProperties(d, false);
+  Logger.log('✓ ' + Object.keys(d).length + ' properti skrip dikembalikan.');
 }
 
 /* ===================== DI DAERAH ===================== */
