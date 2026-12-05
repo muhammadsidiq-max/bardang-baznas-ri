@@ -506,14 +506,51 @@ function renderLogin(msg) {
   const u = h('input', { id: 'lg-u', autocomplete: 'username', autocapitalize: 'none' });
   const p = h('input', { id: 'lg-p', type: 'password', autocomplete: 'current-password' });
   const submit = h('button', { class: 'btn primary', type: 'submit', style: 'width:100%;justify-content:center;padding:11px' }, 'Masuk');
+  // Admin BARDANG pusat: setelah password benar, wajib kode verifikasi dari email pemilik (bisa "ingat perangkat" 30 hari)
+  const PERANGKAT_KEY = 'bardang_perangkat_admin';
+  const perangkat = { get() { try { return localStorage.getItem(PERANGKAT_KEY) || ''; } catch (e) { return ''; } },
+    set(t) { try { localStorage.setItem(PERANGKAT_KEY, t); } catch (e) { /* abaikan */ } } };
+  let otpTiket = '';
+  const kodeIn = h('input', { id: 'lg-otp', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6 angka' });
+  const ingatCb = h('input', { type: 'checkbox', id: 'lg-ingat' });
+  const otpInfo = h('p', { class: 'muted', style: 'margin:0' });
+  const fieldLogin = h('div', { class: 'stack' },
+    h('div', { class: 'field' }, h('label', { for: 'lg-u' }, 'Username'), u),
+    h('div', { class: 'field' }, h('label', { for: 'lg-p' }, 'Password'), p));
+  const fieldOtp = h('div', { class: 'stack hidden' }, otpInfo,
+    h('div', { class: 'field' }, h('label', { for: 'lg-otp' }, 'Kode verifikasi'), kodeIn),
+    h('label', { class: 'check', for: 'lg-ingat' }, ingatCb, 'Ingat perangkat ini 30 hari (jangan dicentang di komputer umum)'),
+    h('button', { type: 'button', class: 'link-btn', onclick: () => { otpTiket = ''; fieldOtp.classList.add('hidden'); fieldLogin.classList.remove('hidden'); submit.textContent = 'Masuk'; err.classList.add('hidden'); p.value = ''; p.focus(); } }, '← Kembali / minta kode baru'));
   const form = h('form', {
     class: 'stack', novalidate: true,
     onsubmit: async e => {
       e.preventDefault();
+      if (otpTiket) {
+        if (!/^\d{6}$/.test(kodeIn.value.trim())) { err.textContent = 'Isi 6 angka kode dari email.'; err.classList.remove('hidden'); return; }
+        submit.disabled = true; submit.textContent = 'Memeriksa…'; err.classList.add('hidden');
+        try {
+          const r = await call('loginOtp', { tiket: otpTiket, kode: kodeIn.value.trim(), ingat: ingatCb.checked });
+          if (r.perangkat) perangkat.set(r.perangkat);
+          S.token = r.token; store.set(r.token);
+          await boot();
+        } catch (x) {
+          err.textContent = x.message; err.classList.remove('hidden');
+          submit.disabled = false; submit.textContent = 'Verifikasi & masuk';
+        }
+        return;
+      }
       if (!u.value.trim() || !p.value) { err.textContent = 'Isi username dan password.'; err.classList.remove('hidden'); return; }
       submit.disabled = true; submit.textContent = 'Memeriksa…'; err.classList.add('hidden');
       try {
-        const r = await call('login', { username: u.value, password: p.value });
+        const r = await call('login', { username: u.value, password: p.value, perangkat: perangkat.get() });
+        if (r.otp) {
+          otpTiket = r.tiket;
+          otpInfo.textContent = 'Akun Admin pusat: kode 6 angka sudah dikirim ke ' + r.email + '. Buka email itu lalu ketik kodenya di sini (berlaku 10 menit).';
+          fieldLogin.classList.add('hidden'); fieldOtp.classList.remove('hidden');
+          submit.disabled = false; submit.textContent = 'Verifikasi & masuk';
+          kodeIn.value = ''; setTimeout(() => kodeIn.focus(), 30);
+          return;
+        }
         S.token = r.token; store.set(r.token);
         await boot();
       } catch (x) {
@@ -521,10 +558,7 @@ function renderLogin(msg) {
         submit.disabled = false; submit.textContent = 'Masuk';
       }
     }
-  }, err,
-    h('div', { class: 'field' }, h('label', { for: 'lg-u' }, 'Username'), u),
-    h('div', { class: 'field' }, h('label', { for: 'lg-p' }, 'Password'), p),
-    submit);
+  }, err, fieldLogin, fieldOtp, submit);
 
   const hl = t => h('span', { class: 'hl' }, t);
   root.appendChild(h('div', { class: 'login' },
@@ -947,6 +981,12 @@ function drawDashboard(v, d, pub) {
 
   if (k.tanpaTanggal && !pub) {
     v.appendChild(h('div', { class: 'notice' }, k.tanpaTanggal + ' transaksi belum punya tanggal sehingga tidak muncul di rekap bulanan. Lengkapi lewat menu Barang Masuk atau Barang Keluar.'));
+  }
+  // Pengambilan urgent yang BAST bertanda tangan / bukti ACC-nya belum diunggah
+  if (!pub && k.urgentTunggu && canWrite()) {
+    v.appendChild(h('div', { class: 'notice' }, h('b', null, k.urgentTunggu + ' pengambilan URGENT belum lengkap. '),
+      'Minta tanda tangan BAST kepada user, pindai, lalu unggah. ',
+      h('button', { type: 'button', class: 'link-btn', onclick: () => { S.scanMode = 'serah'; go('scan'); } }, 'Buka Scan Barcode → Serah terima')));
   }
   // Isian Google Form yang belum diserahkan/diambil di gudang
   if (!pub && (k.menungguMasuk || k.menungguKeluar)) {
@@ -1447,6 +1487,13 @@ function cell(mod, f, r) {
   if (mod === 'persediaan' && f.key === 'stokSistem' && !r.kode) return '—';
   if (f.type === 'number' && f.blankZero && !Number(v)) return '—'; // mis. Jumlah Setelah Appraisal yang belum diisi
   if (f.type === 'number') return mod === 'titipan' && f.key === 'jumlah' ? fmtN(v) + ' ' + (r.satuan || '') : fmtN(v);
+  if (mod === 'keluar' && f.key === 'urgent') {
+    if (v !== 'Ya') return '—';
+    return h('div', null, h('span', { class: 'badge bad' }, 'URGENT'),
+      h('span', { class: 'sub' }, isUrl(r.lampiran) ? 'BAST TTD sudah diunggah' : 'Menunggu BAST TTD'),
+      r.accUrgent ? h('span', { class: 'sub' }, 'ACC: ' + r.accUrgent) : null);
+  }
+  if (mod === 'keluar' && f.key === 'buktiUrgent' && r.urgent !== 'Ya') return '—';
   if (f.type === 'file' && (mod === 'titipan' || mod === 'masuk' || mod === 'keluar')) {
     // Lampiran PDF: hanya dokumen yang sudah ditandatangani lalu dipindai dan diunggah (PDF otomatis tidak ditampilkan di sini)
     return h('div', { class: 'file-links' },
@@ -2404,6 +2451,14 @@ function dokumenData_(mod, rows, jenis, st, arah) {
   rows = rows || [];
   var r = rows[0] || {};
   var s = function (v) { return v == null ? '' : String(v); };
+  // Tanda sumber barang (sama dengan label barcode): "PENYEDIA: PT X", "MUZAKI: …", "DONATUR: …", "TITIPAN: … · PIC penitip: …"
+  var tandaSumber = function (asal, sumber, pic) {
+    asal = s(asal); sumber = s(sumber).trim(); pic = s(pic).trim();
+    var jenis = /^Titipan/i.test(asal) ? 'TITIPAN' : /Donatur/i.test(asal) ? 'DONATUR'
+      : /^Pengumpulan|Muzaki/i.test(asal) ? 'MUZAKI' : /^Pengadaan|Penyedia/i.test(asal) ? 'PENYEDIA' : '';
+    if (!jenis && !sumber) return '';
+    return (jenis || 'SUMBER') + (sumber ? ': ' + sumber : '') + (jenis === 'TITIPAN' && pic ? ' · PIC penitip: ' + pic : '');
+  };
   // Kode serah terima (barcode di BAST): keluar "BA-DURT/012/BK/XII/2026" → "BK26-012", masuk → "BM26-…"
   var ambil = function (no, awal) { var m = s(no).trim().match(/\/(\d{1,5})\/(?:[A-Z][A-Z0-9-]*\/)?[IVX]+\/(\d{4})\s*$/); return m ? awal + m[2].slice(2) + '-' + m[1] : ''; };
   var gudang = 'Gudang ' + (st.INSTANSI || 'BAZNAS');
@@ -2449,12 +2504,16 @@ function dokumenData_(mod, rows, jenis, st, arah) {
       p1: kel ? petugas : pem,
       p2: kel ? pem : petugas,
       dasar: { sppb: { on: kel, no: kel ? (s(r.noSppb) || s(r.noBastKeluar)) : '' }, penyedia: { on: false, no: '' }, muzaki: { on: false, no: '' } },
+      // Barang non-persediaan: tanda status + pemilik + PIC yang menitipkan
+      tanda: [s(r.statusBarang || 'Barang Titipan').toUpperCase() + (s(r.pemilik) ? ': ' + s(r.pemilik) : ''), s(r.picNama) ? 'PIC penitip: ' + s(r.picNama) : '']
+        .filter(String).join(' · '),
       items: it1
     };
   }
   var masuk = mod === 'masuk';
   var asal = s(r.asal);
-  var muzaki = masuk && (asal.indexOf('Pengumpulan') === 0 || (!asal && !!r.divisi));
+  var titip = masuk && /^Titipan/i.test(asal);
+  var muzaki = masuk && !titip && (asal.indexOf('Pengumpulan') === 0 || (!asal && !!r.divisi));
   var pihak = masuk
     ? { nama: s(r.pic), jab: s(r.picJabatan), unit: s(r.sumber) }
     : { nama: s(r.pic), jab: [s(r.picNia), s(r.picJabatan)].filter(String).join(' / '), unit: s(r.pemohon) };
@@ -2466,14 +2525,18 @@ function dokumenData_(mod, rows, jenis, st, arah) {
     tanggal: s(r.tanggal),
     p1: masuk ? pihak : petugas,
     p2: masuk ? petugas : pihak,
+    status: titip ? 'Barang Titipan' : '',
+    tanda: masuk ? tandaSumber(r.asal, r.sumber, r.pic) : '',
     dasar: {
       sppb: { on: !masuk, no: masuk ? '' : (s(r.noSppb) || s(r.noFpb)) },
       // " #2", " #3" = jenis barang ke-n dari dokumen donatur yang sama; yang dicetak nomor dokumennya saja
-      penyedia: { on: masuk && !muzaki, no: masuk && !muzaki ? s(r.kode).replace(/\s+#\d+$/, '') : '' },
+      penyedia: { on: masuk && !muzaki && !titip, no: masuk && !muzaki && !titip ? s(r.kode).replace(/\s+#\d+$/, '') : '' },
       muzaki: { on: muzaki, no: muzaki ? s(r.kode).replace(/\s+#\d+$/, '') : '' }
     },
     items: rows.map(function (x) {
-      return { nama: s(x.nama), jumlah: s(x.qty), satuan: s(x.satuan), kondisi: s(x.kondisi), ket: s(x.keterangan) };
+      // Barang keluar: sumber tiap barang ikut tercatat di Keterangan (asal/sumber/pic dilengkapi pemanggil dari Master Barang)
+      var tk = masuk ? '' : tandaSumber(x.asal, x.sumber, x.pic);
+      return { nama: s(x.nama), jumlah: s(x.qty), satuan: s(x.satuan), kondisi: s(x.kondisi), ket: [s(x.keterangan), tk].filter(String).join(' — ') };
     })
   };
 }
@@ -2540,7 +2603,10 @@ function dokumenParts_(d) {
       for (var bi = 0; bi < pl.length; bi++) { var bw = Number(pl.charAt(bi)); if (bi % 2 === 0) bd += 'M' + bx + ' 0h' + bw + 'v40h-' + bw + 'z'; bx += bw; }
       bars = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bt + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" style="display:block;width:42mm;height:9mm"><path d="' + bd + '" fill="#000"/></svg>';
     }
-    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div></div>';
+    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div>' +
+      (str(d.tanda) ? '<div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div>' : '') + '</div>';
+  } else if (str(d.tanda)) {
+    bc = '<div class="dk-bc"><div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div></div>';
   }
 
   var css =
@@ -2573,7 +2639,8 @@ function dokumenParts_(d) {
     '.dok .dk-sign{margin-left:90mm;page-break-inside:avoid}' +
     '.dok .dk-sign .dk-sp{height:18mm}' +
     '.dok .dk-bc{float:right;text-align:center;margin:0 0 4pt 8pt}.dok .dk-bc-bar{line-height:0}' +
-    '.dok .dk-bc-t{font-size:7pt;line-height:1.2;margin-top:1pt}';
+    '.dok .dk-bc-t{font-size:7pt;line-height:1.2;margin-top:1pt}' +
+    '.dok .dk-bc{max-width:62mm}.dok .dk-bc-s{font-weight:bold;font-size:7.5pt}';
 
   var body;
   if (d.jenis === 'sppb') {
@@ -2670,7 +2737,9 @@ function openDokumen(mod, r, jenis, arah) {
   const all = S.cache[mod] || [r];
   const group = np ? [r] : (r[noKey] ? all.filter(x => x[noKey] === r[noKey]) : [r]).slice()
     .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-  const d = dokumenData_(mod, group, jenis, S.settings, arah);
+  // Barang keluar: lengkapi asal/sumber/PIC penitip dari daftar barang agar sumber tiap barang tercetak di BAST
+  const grp = mod === 'keluar' ? group.map(x => { const it = cariBarang(x.kode) || {}; return Object.assign({}, x, { asal: x.asal || it.asal || '', sumber: x.sumber || it.sumber || '', pic: it.pic || '' }); }) : group;
+  const d = dokumenData_(mod, grp, jenis, S.settings, arah);
   if (d.kodeAmbil) { try { d.pola = code128Pola(d.kodeAmbil); } catch (e) { /* tanpa barcode */ } }
 
   let seq = 0;
@@ -4316,12 +4385,22 @@ function barcodeSvg(pola, teks) {
   svg.appendChild(p);
   return svg;
 }
+/** Tanda sumber barang (sama dengan server tandaSumber_): Penyedia / Muzaki / Donatur / Titipan + nama + PIC penitip. */
+function tandaSumber(x) {
+  const asal = String((x && x.asal) || ''), sumber = String((x && x.sumber) || '').trim(), pic = String((x && x.pic) || '').trim();
+  const jenis = /^Titipan/i.test(asal) ? 'TITIPAN' : /Donatur/i.test(asal) ? 'DONATUR'
+    : /^Pengumpulan|Muzaki/i.test(asal) ? 'MUZAKI' : /^Pengadaan|Penyedia/i.test(asal) ? 'PENYEDIA' : '';
+  if (!jenis && !sumber) return '';
+  return (jenis || 'SUMBER') + (sumber ? ': ' + sumber : '') + (jenis === 'TITIPAN' && pic ? ' · PIC penitip: ' + pic : '');
+}
 function labelEl(x, inst) {
   const isi = isiPaketList(x.isiPaket);
-  return h('div', { class: 'lbl-item' + (isi.length ? ' paket' : '') },
+  const tanda = tandaSumber(x);
+  return h('div', { class: 'lbl-item' + (isi.length ? ' paket' : '') + (tanda ? ' bersumber' : '') },
     h('div', { class: 'lbl-top' }, h('span', null, 'GUDANG ' + String(inst || 'BAZNAS').toUpperCase()), h('span', null, x.lokasi || '')),
     h('div', { class: 'lbl-nama' }, x.nama),
     isi.length ? h('div', { class: 'lbl-isi' }, 'Isi: ' + isi.join(', ')) : null,
+    tanda ? h('div', { class: 'lbl-sumber', title: tanda }, tanda) : null,
     barcodeSvg(x.pola, x.barcode),
     h('div', { class: 'lbl-kode' }, x.barcode),
     h('div', { class: 'lbl-meta' }, h('span', null, 'Masuk ' + (x.masuk ? fmtD(x.masuk) : '—')), h('b', null, 'Exp ' + (x.exp ? fmtD(x.exp) : '—'))),
@@ -4624,6 +4703,26 @@ function bukaCheckout() {
   });
   if (ctl.sppbTanggal && !ctl.sppbTanggal.el.value) ctl.sppbTanggal.el.value = todayISO();
   if (ctl.kondisi && !ctl.kondisi.el.value) ctl.kondisi.el.value = 'Baik';
+  // Pengambilan URGENT (khusus Admin): bukti ACC Direktur lewat WhatsApp wajib; BAST boleh ditandatangani menyusul
+  const ug = { on: false };
+  let ugBox = null;
+  if (S.user && S.user.role === 'Admin') {
+    ug.cb = h('input', { type: 'checkbox', id: 'ug-on' });
+    ug.acc = h('input', { id: 'ug-acc', autocomplete: 'off', placeholder: 'Nama Direktur/Kepala Biro yang memberi ACC' });
+    ug.alasan = h('textarea', { id: 'ug-alasan', rows: '2', placeholder: 'Contoh: bantuan bencana banjir, harus dikirim hari ini' });
+    ug.file = h('input', { id: 'ug-file', type: 'file', accept: '.pdf,image/' + '*' });
+    const isi = h('div', { class: 'form-grid hidden', style: 'margin-top:10px' },
+      h('div', { class: 'field' }, h('label', { for: 'ug-acc' }, 'ACC dari (wajib)'), ug.acc),
+      h('div', { class: 'field' }, h('label', { for: 'ug-file' }, 'Screenshot ACC/oke dari WhatsApp (wajib)'), ug.file,
+        h('div', { class: 'hint' }, 'Screenshot yang dikirim user ke WhatsApp admin. Gambar atau PDF, maks. 10 MB.')),
+      h('div', { class: 'field wide' }, h('label', { for: 'ug-alasan' }, 'Alasan urgent (wajib)'), ug.alasan));
+    ug.cb.addEventListener('change', () => { ug.on = ug.cb.checked; isi.classList.toggle('hidden', !ug.on); });
+    ugBox = h('div', { class: 'panel', style: 'margin-bottom:14px;border-color:var(--amber)' }, h('div', { class: 'panel-body' },
+      h('label', { class: 'check', for: 'ug-on' }, ug.cb, h('b', null, 'Pengambilan URGENT'), ' — sudah ACC Direktur lewat WhatsApp'),
+      h('div', { class: 'hint', style: 'margin-top:4px' }, 'Boleh dicatat menyusul (mis. setelah libur atau dinas luar) dengan Tanggal = hari barang diambil. ' +
+        'Setelah BAST ditandatangani user dan admin, pindai lalu unggah di Scan Barcode → Serah terima → Urgent.'),
+      isi));
+  }
   const daftar = h('ul', { class: 'rows' }, KRJ.items.map(c => {
     const it = cariBarang(c.kode);
     const isi = isiPaketList(it.isiPaket);
@@ -4635,7 +4734,7 @@ function bukaCheckout() {
   const fail = (msg, el) => { err.textContent = msg; err.classList.remove('hidden'); err.scrollIntoView({ block: 'nearest' }); if (el) el.focus(); };
   openModal({
     title: 'Data pengambilan barang', sub: fmtN(KRJ.items.length) + ' jenis barang · satu No. BAST Keluar untuk semuanya', size: 'wide',
-    body: [err, h('div', { class: 'panel', style: 'margin-bottom:14px' }, h('div', { class: 'panel-body' }, daftar)), grid],
+    body: [err, h('div', { class: 'panel', style: 'margin-bottom:14px' }, h('div', { class: 'panel-body' }, daftar)), ugBox, grid],
     foot: [batal, simpan],
     onSubmit: async () => {
       err.classList.add('hidden');
@@ -4646,9 +4745,18 @@ function bukaCheckout() {
         if (c.f.required && !String(c.el.value).trim()) return fail(lbl(c.f) + ' wajib diisi.', c.el);
       }
       if (record.emailPengisi && !/^[^@\s]+@([a-z0-9-]+\.)*baznas\.go\.id$/i.test(record.emailPengisi.trim())) return fail('Email pengambil harus email kantor @baznas.go.id (atau kosongkan).', ctl.emailPengisi.el);
+      let urgent = null;
+      if (ug.on) {
+        const f = ug.file.files && ug.file.files[0];
+        if (!ug.acc.value.trim()) return fail('Isi nama Direktur/Kepala Biro yang memberi ACC urgent.', ug.acc);
+        if (!ug.alasan.value.trim()) return fail('Isi alasan pengambilan urgent.', ug.alasan);
+        if (!f) return fail('Lampirkan screenshot ACC/oke dari Direktur (WhatsApp).', ug.file);
+        if (f.size > 10 * 1024 * 1024) return fail('Ukuran screenshot maksimal 10 MB.', ug.file);
+        urgent = { acc: ug.acc.value.trim(), alasan: ug.alasan.value.trim(), bukti: { name: f.name || 'screenshot.jpg', mime: f.type, data: await toBase64(f) } };
+      }
       simpan.disabled = true; batal.disabled = true; simpan.textContent = 'Menyimpan…';
       try {
-        const res = await call('scanKeluar', { items: KRJ.items.map(x => ({ kode: x.kode, qty: x.qty })), record: record });
+        const res = await call('scanKeluar', { items: KRJ.items.map(x => ({ kode: x.kode, qty: x.qty })), record: record, urgent: urgent });
         KRJ.items = []; simpanKeranjang();
         ['keluar', 'masuk', 'stok', 'master', 'persediaan'].forEach(k => delete S.cache[k]);
         try { S.refs = await call('refs'); } catch (e) { /* abaikan */ }
@@ -4668,6 +4776,8 @@ function selesaiKeluar(res, row, record) {
     title: 'Barang keluar tersimpan', sub: 'No. BAST Keluar ' + res.noFpb, size: 'narrow',
     body: h('div', { class: 'stack' },
       h('div', { class: 'bast-saved' }, 'Stok sudah berkurang. ' + fmtN(res.ids.length) + ' jenis barang tercatat di Barang Keluar dengan satu nomor.'),
+      res.urgent ? h('div', { class: 'notice', style: 'margin:0' }, h('b', null, 'URGENT: '), 'bukti ACC tersimpan. Setelah BAST ditandatangani user dan admin, pindai lalu unggah di ',
+        h('b', null, 'Scan Barcode → Serah terima → Urgent'), ' (atau kolom Lampiran PDF di Barang Keluar).') : null,
       h('p', { style: 'margin:0' }, 'Cetak Surat Perintah Pengambilan Barang (tanda tangan Direktur/Kepala Biro) dan BAST (2 rangkap) untuk ditandatangani bersama pengambil.'),
       row ? h('div', { class: 'actions' },
         btn('Surat Perintah', 'print', () => openDokumen('keluar', row, 'sppb')),
@@ -5297,12 +5407,52 @@ async function panelSerah(wadah) {
       x.lampiran ? h('a', { class: 'link-btn', href: x.lampiran, target: '_blank', rel: 'noopener' }, icon('file'), 'Foto') : null,
       h('button', { type: 'button', class: 'link-btn', onclick: async e => { e.currentTarget.disabled = true; try { await call('serahCek', { kode: x.kode }); toast('Ditandai sudah dicek.'); panelSerah(wadah); } catch (er) { toast(er.message, true); } } }, icon('check'), 'Sudah dicek'))
       : (x.batasSerah ? h('span', { class: 'badge ' + (x.batasSerah <= todayISO() ? 'bad' : 'warn') }, 'Batas ' + fmtD(x.batasSerah)) : null));
+  // Pengambilan URGENT yang belum lengkap (bukti ACC / pindaian BAST bertanda tangan)
+  const ugList = d.urgent || [];
+  if (ugList.length) {
+    wadah.appendChild(h('div', { class: 'panel-head' }, h('h3', null, h('span', { class: 'badge bad' }, 'URGENT'), ' Belum lengkap (' + ugList.length + ')')));
+    wadah.appendChild(h('div', { class: 'panel-body' },
+      h('p', { class: 'muted', style: 'margin:0 0 8px;font-size:12.5px' }, 'Cetak BAST, minta tanda tangan user dan admin, pindai (scan) hasil cetaknya, lalu tekan "Unggah BAST TTD". Bila belum ada, unggah juga screenshot ACC dari WhatsApp.'),
+      h('ul', { class: 'rows' }, ugList.map(x => h('li', null,
+        h('div', { class: 'row-name' }, h('b', null, (x.kode || x.nomor || '—') + ' — ' + (x.pic || x.pemohon || '—')),
+          h('span', { class: 'sub', style: 'white-space:normal' }, fmtD(x.tanggal) + ' · ' + (x.pemohon || '') + (x.acc ? ' · ACC: ' + x.acc : '') + ' · ' +
+            x.items.map(i => i.nama + ' ' + fmtN(i.qty)).join(', ')),
+          h('span', { class: 'sub' }, x.bukti ? h('a', { href: x.bukti, target: '_blank', rel: 'noopener' }, 'Bukti ACC ✓') : h('b', { style: 'color:var(--red)' }, 'Bukti ACC belum ada'), ' · ',
+            x.bast ? h('a', { href: x.bast, target: '_blank', rel: 'noopener' }, 'BAST TTD ✓') : h('b', { style: 'color:var(--red)' }, 'BAST TTD belum diunggah'))),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', class: 'link-btn', onclick: async () => {
+            try { const list = await loadList('keluar'); const row = list.find(r => r.id === x.id); if (!row) return toast('Data tidak ditemukan.', true); openDokumen('keluar', row, 'bast'); }
+            catch (e) { toast(e.message, true); } } }, icon('print'), 'Cetak BAST'),
+          h('button', { type: 'button', class: 'link-btn', onclick: () => unggahUrgent(x, 'lampiran', wadah) }, icon('upload'), 'Unggah BAST TTD'),
+          h('button', { type: 'button', class: 'link-btn', onclick: () => unggahUrgent(x, 'buktiUrgent', wadah) }, icon('upload'), x.bukti ? 'Ganti bukti ACC' : 'Unggah bukti ACC')))))));
+  }
   wadah.appendChild(h('div', { class: 'panel-head' }, h('h3', null, 'Serah terima mandiri perlu dicek (' + d.cek.length + ')')));
   wadah.appendChild(h('div', { class: 'panel-body' }, d.cek.length ? h('ul', { class: 'rows' }, d.cek.map(x => baris(x, true)))
     : h('p', { class: 'muted', style: 'margin:0' }, 'Tidak ada. Serah terima yang dilakukan pemohon sendiri di gudang akan muncul di sini untuk dicek.')));
   wadah.appendChild(h('div', { class: 'panel-head' }, h('h3', null, 'Menunggu diambil / diserahkan (' + d.menunggu.length + ')')));
   wadah.appendChild(h('div', { class: 'panel-body' }, d.menunggu.length ? h('ul', { class: 'rows' }, d.menunggu.map(x => baris(x, false)))
     : h('p', { class: 'muted', style: 'margin:0' }, 'Tidak ada. ' + (S.settings && String(S.settings.SERAH_AKTIF).toLowerCase() !== 'ya' ? 'Nyalakan "Konfirmasi serah terima di gudang" di Pengaturan agar stok dipesan sampai pemohon datang.' : ''))));
+}
+
+/** Unggah pindaian BAST bertanda tangan (kolom Lampiran BAST) atau bukti ACC urgent untuk satu BAST keluar. */
+function unggahUrgent(x, key, wadah) {
+  const input = h('input', { type: 'file', accept: '.pdf,image/' + '*', style: 'display:none' });
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const f = input.files && input.files[0];
+    input.remove();
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024) return toast('Ukuran file maksimal 10 MB.', true);
+    toast('Mengunggah…');
+    try {
+      const up = await call('upload', { name: (key === 'lampiran' ? 'BAST TTD ' : 'ACC Urgent ') + (x.kode || '') + ' - ' + f.name, mime: f.type, data: await toBase64(f) });
+      await call('setLampiran', { module: 'keluar', id: x.id, url: up.url, key: key });
+      delete S.cache.keluar;
+      toast(key === 'lampiran' ? 'BAST bertanda tangan tersimpan.' : 'Bukti ACC tersimpan.');
+      if (wadah && wadah.isConnected) panelSerah(wadah);
+    } catch (e) { toast(e.message, true); }
+  });
+  input.click();
 }
 
 /* ===================== MULAI ===================== */

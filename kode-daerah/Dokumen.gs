@@ -21,6 +21,14 @@ function dokumenData_(mod, rows, jenis, st, arah) {
   rows = rows || [];
   var r = rows[0] || {};
   var s = function (v) { return v == null ? '' : String(v); };
+  // Tanda sumber barang (sama dengan label barcode): "PENYEDIA: PT X", "MUZAKI: …", "DONATUR: …", "TITIPAN: … · PIC penitip: …"
+  var tandaSumber = function (asal, sumber, pic) {
+    asal = s(asal); sumber = s(sumber).trim(); pic = s(pic).trim();
+    var jenis = /^Titipan/i.test(asal) ? 'TITIPAN' : /Donatur/i.test(asal) ? 'DONATUR'
+      : /^Pengumpulan|Muzaki/i.test(asal) ? 'MUZAKI' : /^Pengadaan|Penyedia/i.test(asal) ? 'PENYEDIA' : '';
+    if (!jenis && !sumber) return '';
+    return (jenis || 'SUMBER') + (sumber ? ': ' + sumber : '') + (jenis === 'TITIPAN' && pic ? ' · PIC penitip: ' + pic : '');
+  };
   // Kode serah terima (barcode di BAST): keluar "BA-DURT/012/BK/XII/2026" → "BK26-012", masuk → "BM26-…"
   var ambil = function (no, awal) { var m = s(no).trim().match(/\/(\d{1,5})\/(?:[A-Z][A-Z0-9-]*\/)?[IVX]+\/(\d{4})\s*$/); return m ? awal + m[2].slice(2) + '-' + m[1] : ''; };
   var gudang = 'Gudang ' + (st.INSTANSI || 'BAZNAS');
@@ -66,12 +74,16 @@ function dokumenData_(mod, rows, jenis, st, arah) {
       p1: kel ? petugas : pem,
       p2: kel ? pem : petugas,
       dasar: { sppb: { on: kel, no: kel ? (s(r.noSppb) || s(r.noBastKeluar)) : '' }, penyedia: { on: false, no: '' }, muzaki: { on: false, no: '' } },
+      // Barang non-persediaan: tanda status + pemilik + PIC yang menitipkan
+      tanda: [s(r.statusBarang || 'Barang Titipan').toUpperCase() + (s(r.pemilik) ? ': ' + s(r.pemilik) : ''), s(r.picNama) ? 'PIC penitip: ' + s(r.picNama) : '']
+        .filter(String).join(' · '),
       items: it1
     };
   }
   var masuk = mod === 'masuk';
   var asal = s(r.asal);
-  var muzaki = masuk && (asal.indexOf('Pengumpulan') === 0 || (!asal && !!r.divisi));
+  var titip = masuk && /^Titipan/i.test(asal);
+  var muzaki = masuk && !titip && (asal.indexOf('Pengumpulan') === 0 || (!asal && !!r.divisi));
   var pihak = masuk
     ? { nama: s(r.pic), jab: s(r.picJabatan), unit: s(r.sumber) }
     : { nama: s(r.pic), jab: [s(r.picNia), s(r.picJabatan)].filter(String).join(' / '), unit: s(r.pemohon) };
@@ -83,14 +95,18 @@ function dokumenData_(mod, rows, jenis, st, arah) {
     tanggal: s(r.tanggal),
     p1: masuk ? pihak : petugas,
     p2: masuk ? petugas : pihak,
+    status: titip ? 'Barang Titipan' : '',
+    tanda: masuk ? tandaSumber(r.asal, r.sumber, r.pic) : '',
     dasar: {
       sppb: { on: !masuk, no: masuk ? '' : (s(r.noSppb) || s(r.noFpb)) },
       // " #2", " #3" = jenis barang ke-n dari dokumen donatur yang sama; yang dicetak nomor dokumennya saja
-      penyedia: { on: masuk && !muzaki, no: masuk && !muzaki ? s(r.kode).replace(/\s+#\d+$/, '') : '' },
+      penyedia: { on: masuk && !muzaki && !titip, no: masuk && !muzaki && !titip ? s(r.kode).replace(/\s+#\d+$/, '') : '' },
       muzaki: { on: muzaki, no: muzaki ? s(r.kode).replace(/\s+#\d+$/, '') : '' }
     },
     items: rows.map(function (x) {
-      return { nama: s(x.nama), jumlah: s(x.qty), satuan: s(x.satuan), kondisi: s(x.kondisi), ket: s(x.keterangan) };
+      // Barang keluar: sumber tiap barang ikut tercatat di Keterangan (asal/sumber/pic dilengkapi pemanggil dari Master Barang)
+      var tk = masuk ? '' : tandaSumber(x.asal, x.sumber, x.pic);
+      return { nama: s(x.nama), jumlah: s(x.qty), satuan: s(x.satuan), kondisi: s(x.kondisi), ket: [s(x.keterangan), tk].filter(String).join(' — ') };
     })
   };
 }
@@ -158,7 +174,10 @@ function dokumenParts_(d) {
       for (var bi = 0; bi < pl.length; bi++) { var bw = Number(pl.charAt(bi)); if (bi % 2 === 0) bd += 'M' + bx + ' 0h' + bw + 'v40h-' + bw + 'z'; bx += bw; }
       bars = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bt + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" style="display:block;width:42mm;height:9mm"><path d="' + bd + '" fill="#000"/></svg>';
     }
-    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div></div>';
+    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div>' +
+      (str(d.tanda) ? '<div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div>' : '') + '</div>';
+  } else if (str(d.tanda)) {
+    bc = '<div class="dk-bc"><div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div></div>';
   }
 
   var css =
@@ -191,7 +210,8 @@ function dokumenParts_(d) {
     '.dok .dk-sign{margin-left:90mm;page-break-inside:avoid}' +
     '.dok .dk-sign .dk-sp{height:18mm}' +
     '.dok .dk-bc{float:right;text-align:center;margin:0 0 4pt 8pt}.dok .dk-bc-bar{line-height:0}' +
-    '.dok .dk-bc-t{font-size:7pt;line-height:1.2;margin-top:1pt}';
+    '.dok .dk-bc-t{font-size:7pt;line-height:1.2;margin-top:1pt}' +
+    '.dok .dk-bc{max-width:62mm}.dok .dk-bc-s{font-weight:bold;font-size:7.5pt}';
 
   var body;
   if (d.jenis === 'sppb') {
@@ -426,9 +446,9 @@ function pdfDariTemplate_(d, name) {
     // Kepala dokumen + barcode Kode serah terima (QC.gs). Gagal = dokumen tetap dibuat tanpa barcode.
     if (typeof kepalaDokumen_ === 'function') {
       const pakaiLampiran = d.jenis !== 'sppb' && d.arah === 'keluar';
-      try { kepalaDokumen_(doc, d.kodeAmbil || '', pakaiLampiran); } catch (eB) {
+      try { kepalaDokumen_(doc, d.kodeAmbil || '', pakaiLampiran, d.tanda || ''); } catch (eB) {
         log_(null, 'GAGAL BARCODE DOKUMEN', 'dokumen', name + ' — ' + (eB && eB.message ? eB.message : eB));
-        try { if (d.kodeAmbil) kepalaDokumen_(doc, '', pakaiLampiran); } catch (eC) { /* abaikan */ }
+        try { if (d.kodeAmbil) kepalaDokumen_(doc, '', pakaiLampiran, d.tanda || ''); } catch (eC) { /* abaikan */ }
       }
     }
     doc.saveAndClose();

@@ -17,7 +17,7 @@
 const SPREADSHEET_ID = '1JrYIyAO3QMq1Me5S2BmIbzOxrqLjtku1uhIsnZODrO0';
 const APP_NAME = 'BARDANG BAZNAS RI';
 // Versi kode. Naikkan setiap menerbitkan pembaruan untuk BAZNAS daerah (lihat Pembaruan.gs).
-const BARDANG_VERSI = '2026.12.04';
+const BARDANG_VERSI = '2026.12.05';
 // Identitas pengembang: ditampilkan di aplikasi dan diperiksa setiap kali aplikasi dipakai.
 const APP_CREDIT = 'Developed by Muhamad Akbar Sidiq NIA: 15110060 | November 2026';
 const APP_CREDIT_SIG = 'b17b094dbeb0148e7e33fc996ce941ca8361b6cb39730afe62cd4a13aba1c537';
@@ -83,6 +83,9 @@ const STOK_HEADERS = ['No. BAST/PPD', 'Nama Barang', 'Kategori', 'Satuan', 'Loka
  *       (mis. BA-DURT/{no}/FPB/{bulan}/{tahun}), urut per tahun dari kolom dateKey. Nomor yang sudah ada tidak berubah.
  * Kolom baru otomatis ditambahkan ke sheet saat data pertama disimpan.
  */
+// Asal barang: menentukan tanda sumber di label barcode & BAST (Penyedia / Muzaki / Donatur / Titipan)
+const ASAL_BARANG = ['Pengadaan (Penyedia)', 'Pengumpulan (Muzaki)', 'Pengumpulan (Donatur)', 'Titipan (Penitip)'];
+
 const MODULES = {
   master: {
     sheet: SH.MASTER, title: 'Master Barang', noun: 'barang', dated: false, stock: true,
@@ -102,7 +105,7 @@ const MODULES = {
       { key: 'stokMin', label: 'Stok Minimum', type: 'number', min: 0, hint: 'Batas peringatan stok menipis. Isi 0 bila tidak dipakai.' },
       // Asal-usul barang (diisi otomatis dari Barang Masuk pertama; untuk laporan & audit)
       { key: 'tanggalMasuk', label: 'Tanggal Masuk Pertama', type: 'date', noDefault: true, list: true, section: 'Asal-usul barang (otomatis dari Barang Masuk)' },
-      { key: 'asal', label: 'Asal Barang', type: 'select', options: ['Pengadaan (Penyedia)', 'Pengumpulan (Muzaki)'], list: true },
+      { key: 'asal', label: 'Asal Barang', type: 'select', options: ASAL_BARANG, list: true },
       { key: 'sumber', label: 'Sumber/Donatur', type: 'suggest', list: true },
       { key: 'divisi', label: 'Divisi/Unit Kerja', type: 'suggest' },
       { key: 'direktorat', label: 'Direktorat/Biro', type: 'suggest' },
@@ -125,8 +128,10 @@ const MODULES = {
         hint: 'Bila barang berupa paket: satu jenis per baris, mis. "Beras 5 kg — 1 karung". Kosongkan bila bukan paket. Untuk barang yang sudah terdaftar, isi mengikuti Master Barang.' },
       { key: 'kategori', label: 'Kategori', type: 'suggest', virtual: true, newItemOnly: true },
       { key: 'lokasi', label: 'Lokasi Penyimpanan', type: 'suggest', virtual: true, newItemOnly: true },
-      { key: 'sumber', label: 'Sumber/Donatur', type: 'suggest', required: true, list: true },
-      { key: 'asal', label: 'Asal Barang', type: 'select', options: ['Pengadaan (Penyedia)', 'Pengumpulan (Muzaki)'], hint: 'Menentukan Dokumen Dasar yang dicentang di BAST.' },
+      { key: 'sumber', label: 'Sumber/Donatur', type: 'suggest', required: true, list: true,
+        hint: 'Nama penyedia (perusahaan/PT), nama muzaki/donatur perorangan, atau nama instansi penitip. Tercetak di label barcode dan BAST.' },
+      { key: 'asal', label: 'Asal Barang', type: 'select', options: ASAL_BARANG,
+        hint: 'Menentukan Dokumen Dasar yang dicentang di BAST dan tanda sumber di label barcode. Titipan: isi Nama PIC dengan nama orang yang menitipkan.' },
       { key: 'qty', label: 'Jumlah Pra-Appraisal', oldLabel: 'Qty', type: 'number', required: true, min: 1, list: true },
       { key: 'kondisi', label: 'Kondisi Diterima', type: 'suggest', list: true },
       // QC: tanggal kedaluwarsa & batch dari kemasan (kosong = tidak ada tanggal kedaluwarsa)
@@ -200,7 +205,13 @@ const MODULES = {
       { key: 'petugasSerah', label: 'Dikonfirmasi Oleh', type: 'text', hidden: true },
       // Diisi otomatis saat PDF disimpan (tidak tampil di form)
       { key: 'pdfBast', label: 'PDF BAST', type: 'text', hidden: true },
-      { key: 'pdfSppb', label: 'PDF Surat Perintah', type: 'text', hidden: true }
+      { key: 'pdfSppb', label: 'PDF Surat Perintah', type: 'text', hidden: true },
+      // Pengambilan URGENT (dicatat Admin dari Kasir): bukti ACC Direktur lewat WhatsApp wajib;
+      // BAST boleh ditandatangani menyusul, lalu pindaiannya diunggah di kolom Lampiran PDF (Lampiran BAST).
+      { key: 'urgent', label: 'Urgent', type: 'text', hidden: true, list: true, listAfter: 'noFpb' },
+      { key: 'accUrgent', label: 'ACC Urgent Oleh', type: 'text', hidden: true },
+      { key: 'alasanUrgent', label: 'Alasan Urgent', type: 'text', hidden: true },
+      { key: 'buktiUrgent', label: 'Bukti ACC Urgent', listLabel: 'Bukti ACC (WA)', type: 'file', hidden: true, list: true, listAfter: 'urgent' }
     ]
   },
   titipan: {
@@ -395,6 +406,8 @@ function trx_(mod) {
 const FORMAT_TERKUNCI = ['BAST_PREFIX', 'KODE_NP_MASUK', 'KODE_NP_KELUAR', 'NO_KELUAR_FORMAT', 'NO_MASUK_FORMAT', 'DOMAIN_EMAIL'];
 /** Satu-satunya domain email yang boleh mengisi Google Form dan menerima PDF. Tidak bisa diubah dari aplikasi. */
 const DOMAIN_KANTOR = 'baznas.go.id';
+// Akun Admin di BARDANG PUSAT hanya bisa dibuka lewat kode verifikasi yang dikirim ke email ini
+const ADMIN_PUSAT_EMAIL = 'muhammad.sidiq@baznas.go.id';
 /**
  * Link pembungkus GitHub (kamera langsung) untuk aplikasi ini. Pusat = link biasa.
  * Daerah = link yang sama + ?app=<ID deployment daerah>, dibuat otomatis dari link /exec daerah itu sendiri,
@@ -637,7 +650,8 @@ function api(token, action, p) {
   p = p || {};
   try {
     if (!creditValid_()) throw new Error('Aplikasi tidak dapat dijalankan karena identitas pengembang telah diubah. Hubungi pengembang aplikasi.');
-    if (action === 'login') return ok_(login_(p.username, p.password));
+    if (action === 'login') return ok_(login_(p.username, p.password, p.perangkat));
+    if (action === 'loginOtp') return ok_(loginOtp_(p.tiket, p.kode, !!p.ingat));
     // Link Google Form untuk halaman depan & login (tanpa login)
     if (action === 'publicForms') return ok_(typeof linkFormPublik_ === 'function' ? linkFormPublik_() : []);
     // Suara adzan untuk halaman depan (tanpa login)
@@ -757,8 +771,34 @@ function wajibQC_() {
   if (typeof statusQC_ !== 'function') throw new Error('File QC.gs belum ditambahkan ke proyek Apps Script.');
 }
 
+/* ===================== BARANG KELUAR URGENT ===================== */
+/**
+ * BAST keluar urgent yang belum lengkap: bukti ACC belum diunggah, atau pindaian BAST bertanda tangan
+ * (kolom Lampiran BAST) belum ada. Satu baris per No. BAST. rows = data Barang Keluar (boleh dari trx_).
+ */
+function urgentBelumLengkap_(rows) {
+  const out = [], sudah = {};
+  (rows || []).forEach(function (r) {
+    if (String(r.urgent || '') !== 'Ya' || r.serah === 'Dibatalkan') return;
+    const no = r.noFpb || r.id;
+    if (sudah[no]) return;
+    const grup = r.noFpb ? rows.filter(function (x) { return x.noFpb === r.noFpb && x.serah !== 'Dibatalkan'; }) : [r];
+    const ada = function (k) { return grup.map(function (x) { return x[k]; }).filter(function (u) { return /^https:\/\//.test(String(u || '')); })[0] || ''; };
+    const bukti = ada('buktiUrgent'), bast = ada('lampiran');
+    sudah[no] = true;
+    if (bukti && bast) return;
+    out.push({
+      id: grup[0].id, nomor: r.noFpb || '', kode: typeof kodeAmbil_ === 'function' ? kodeAmbil_(r.noFpb) : '',
+      tanggal: r.tanggal || '', pemohon: r.pemohon || '', pic: r.pic || '', acc: r.accUrgent || '', alasan: r.alasanUrgent || '',
+      bukti: bukti, bast: bast, dicatat: r.createdBy || '',
+      items: grup.map(function (x) { return { nama: x.nama, qty: x.qty, satuan: x.satuan }; })
+    });
+  });
+  return out.sort(function (a, b) { return (a.tanggal || '').localeCompare(b.tanggal || ''); });
+}
+
 /* ===================== AUTENTIKASI ===================== */
-function login_(username, password) {
+function login_(username, password, perangkat) {
   username = String(username || '').trim().toLowerCase();
   if (!username || !password) throw new Error('Username dan password wajib diisi.');
   const cache = CacheService.getScriptCache();
@@ -776,11 +816,109 @@ function login_(username, password) {
   if (!/^v2\$/.test(u.hash)) {
     try { const s2 = Utilities.getUuid(); sheet_(SH.USERS).getRange(u._row, 5, 1, 2).setValues([[s2, hashPassword_(s2, password)]]); } catch (e) { /* coba lagi saat login berikutnya */ }
   }
+  // Admin di BARDANG PUSAT: wajib kode verifikasi ke email pemilik (kecuali perangkat yang sudah diingat)
+  if (u.role === 'Admin' && bardangPusat_() && !perangkatAdminSah_(perangkat)) return kirimOtpAdmin_(u);
+  return buatSesi_(u);
+}
+
+function buatSesi_(u) {
   const session = { username: u.username, nama: u.nama, role: u.role };
   const token = Utilities.getUuid();
-  cache.put('sess_' + token, JSON.stringify(session), SESSION_TTL);
+  CacheService.getScriptCache().put('sess_' + token, JSON.stringify(session), SESSION_TTL);
   log_(session, 'LOGIN', 'users', '');
   return { token: token, user: session };
+}
+
+/* ---------- Verifikasi email untuk Admin pusat ---------- */
+const OTP_TTL = 10 * 60;               // kode berlaku 10 menit
+const PERANGKAT_HARI = 30;             // "ingat perangkat ini" berlaku 30 hari
+const PERANGKAT_PROP = 'ADMIN_PERANGKAT';
+
+function sha_(teks) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(teks), Utilities.Charset.UTF_8)); }
+
+function samarkanEmail_(e) {
+  const p = String(e).split('@');
+  return p[0].slice(0, 3) + '•••@' + (p[1] || '');
+}
+
+function kirimOtpAdmin_(u) {
+  const cache = CacheService.getScriptCache();
+  // Maksimal 5 kode per 15 menit (mencegah email dibanjiri)
+  const kirimKey = 'otpkirim_' + u.username;
+  const nKirim = Number(cache.get(kirimKey) || 0);
+  if (nKirim >= 5) throw new Error('Terlalu banyak permintaan kode. Coba lagi 15 menit lagi.');
+  cache.put(kirimKey, String(nKirim + 1), 900);
+  const kode = String(100000 + parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 900000);
+  const tiket = Utilities.getUuid();
+  cache.put('otp_' + tiket, JSON.stringify({ username: u.username, h: sha_(tiket + '|' + kode), salah: 0 }), OTP_TTL);
+  MailApp.sendEmail({
+    to: ADMIN_PUSAT_EMAIL,
+    subject: 'Kode masuk Admin ' + APP_NAME + ': ' + kode,
+    body: 'Kode verifikasi untuk masuk sebagai Admin ' + APP_NAME + ' (akun ' + u.username + '):\n\n' + kode +
+      '\n\nBerlaku 10 menit. Jangan berikan kode ini kepada siapa pun.\n' +
+      'Bila Anda tidak sedang masuk ke aplikasi, abaikan email ini dan segera ganti password akun Admin.'
+  });
+  log_({ username: u.username }, 'KODE ADMIN DIKIRIM', 'users', samarkanEmail_(ADMIN_PUSAT_EMAIL));
+  return { otp: true, tiket: tiket, email: samarkanEmail_(ADMIN_PUSAT_EMAIL) };
+}
+
+function loginOtp_(tiket, kode, ingat) {
+  tiket = String(tiket || '');
+  kode = String(kode || '').replace(/\D/g, '');
+  if (!tiket) throw new Error('Sesi verifikasi tidak ditemukan. Masuk ulang dengan username dan password.');
+  const cache = CacheService.getScriptCache();
+  const raw = cache.get('otp_' + tiket);
+  if (!raw) throw new Error('Kode sudah kedaluwarsa. Masuk ulang dengan username dan password untuk meminta kode baru.');
+  const o = JSON.parse(raw);
+  if (o.salah >= 5) { cache.remove('otp_' + tiket); throw new Error('Terlalu banyak kode salah. Masuk ulang untuk meminta kode baru.'); }
+  if (!samaAman_(sha_(tiket + '|' + kode), o.h)) {
+    o.salah++;
+    cache.put('otp_' + tiket, JSON.stringify(o), OTP_TTL);
+    throw new Error('Kode salah. Periksa email ' + samarkanEmail_(ADMIN_PUSAT_EMAIL) + '.');
+  }
+  cache.remove('otp_' + tiket);
+  const u = readUsers_().find(function (x) { return x.username === o.username; });
+  if (!u || !u.aktif) throw new Error('Akun tidak aktif.');
+  const hasil = buatSesi_(u);
+  if (ingat) hasil.perangkat = ingatPerangkatAdmin_();
+  return hasil;
+}
+
+/** Simpan sidik perangkat (hash) yang boleh masuk Admin tanpa kode selama 30 hari. Token asli hanya di perangkat. */
+function ingatPerangkatAdmin_() {
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  const props = PropertiesService.getScriptProperties();
+  let list = [];
+  try { list = JSON.parse(props.getProperty(PERANGKAT_PROP) || '[]'); } catch (e) { list = []; }
+  const now = Date.now();
+  list = list.filter(function (x) { return x && x.exp > now; }).slice(-9);
+  list.push({ h: sha_(token), exp: now + PERANGKAT_HARI * 86400000 });
+  props.setProperty(PERANGKAT_PROP, JSON.stringify(list));
+  return token;
+}
+
+function perangkatAdminSah_(token) {
+  // Darurat (email kode tidak masuk): pemilik menjalankan izinkanAdminTanpaKode30Menit() dari editor Apps Script
+  const sampai = Number(PropertiesService.getScriptProperties().getProperty('ADMIN_TANPA_KODE_SAMPAI') || 0);
+  if (sampai > Date.now()) return true;
+  token = String(token || '');
+  if (token.length < 40) return false;
+  let list = [];
+  try { list = JSON.parse(PropertiesService.getScriptProperties().getProperty(PERANGKAT_PROP) || '[]'); } catch (e) { return false; }
+  const h = sha_(token), now = Date.now();
+  return list.some(function (x) { return x && x.exp > now && samaAman_(x.h, h); });
+}
+
+/** Darurat: bila email kode tidak masuk, jalankan dari editor Apps Script (hanya pemilik yang bisa). Berlaku 30 menit. */
+function izinkanAdminTanpaKode30Menit() {
+  PropertiesService.getScriptProperties().setProperty('ADMIN_TANPA_KODE_SAMPAI', String(Date.now() + 30 * 60000));
+  Logger.log('Selama 30 menit Admin bisa masuk tanpa kode email. Setelah itu kembali wajib kode.');
+}
+
+/** Jalankan dari editor bila HP/laptop admin hilang: semua perangkat yang diingat harus memakai kode lagi. */
+function lupakanSemuaPerangkatAdmin() {
+  PropertiesService.getScriptProperties().deleteProperty(PERANGKAT_PROP);
+  Logger.log('Semua perangkat Admin dilupakan. Login Admin berikutnya wajib kode dari email ' + ADMIN_PUSAT_EMAIL + '.');
 }
 
 function auth_(token) {
@@ -1424,6 +1562,9 @@ function sinkronSerahGrup_(user, mod, rec, ex) {
   if (lain.length) { invalidate_(); log_(user, 'SERAH TERIMA', mod, rec[key] + ' → ' + rec.serah + ' (' + (lain.length + 1) + ' barang)'); }
 }
 
+/** Isian kolom tersembunyi dari kode server (bukan dari browser). Diset sementara oleh fungsi server, lalu dikosongkan. */
+let ISIAN_SERVER_ = null;
+
 function saveRecord_(user, mod, input) {
   if (!creditValid_()) throw new Error('Aplikasi tidak dapat dijalankan karena identitas pengembang telah diubah.');
   const m = MODULES[mod];
@@ -1438,6 +1579,8 @@ function saveRecord_(user, mod, input) {
     rec.id = existing ? existing.id : Utilities.getUuid();
     m.fields.forEach(function (f) {
       if (f.hidden) rec[f.key] = existing ? existing[f.key] : '';
+      // Kolom tersembunyi yang diisi oleh kode server sendiri (mis. data urgent dari Kasir) — tidak bisa dari browser
+      if (f.hidden && ISIAN_SERVER_ && ISIAN_SERVER_.mod === mod && Object.prototype.hasOwnProperty.call(ISIAN_SERVER_.isi, f.key)) rec[f.key] = String(ISIAN_SERVER_.isi[f.key]);
       // formOnly: nilai dari Google Form; bila tidak dikirim (disimpan dari aplikasi) pakai nilai lama
       if (f.formOnly && !Object.prototype.hasOwnProperty.call(input, f.key)) rec[f.key] = existing ? existing[f.key] : '';
     });
@@ -1795,7 +1938,8 @@ function getRefs_() {
     const q = qc && qc[s.kode];
     return { kode: s.kode, nama: s.nama, satuan: s.satuan, kategori: s.kategori, lokasi: s.lokasi, stok: s.stok, barcode: s.barcode || '',
       exp: q ? q.exp : '', sisa: q ? q.sisa : null, umur: q ? q.umur : null, lvl: q ? q.lvl : 0, teks: q ? q.teks : '', why: q ? q.why : '',
-      blokir: q ? q.blokir : false, masuk: s.masukPertama || '', isiPaket: s.isiPaket || '' };
+      blokir: q ? q.blokir : false, masuk: s.masukPertama || '', isiPaket: s.isiPaket || '',
+      asal: s.asal || '', sumber: s.sumber || '', pic: q ? q.pic || '' : '' };
   });
   return { items: items, suggest: suggest };
 }
@@ -1895,7 +2039,8 @@ function getDashboard_() {
       titipanAktif: titipan.filter(function (t) { return t.status === 'Di Gudang'; }).length,
       tanpaTanggal: masuk.concat(keluar).filter(function (r) { return !r.tanggal; }).length,
       menungguMasuk: menunggu('masuk'), menungguKeluar: menunggu('keluar'),
-      mandiriCek: typeof jumlahMandiriBelumCek_ === 'function' ? jumlahMandiriBelumCek_() : 0
+      mandiriCek: typeof jumlahMandiriBelumCek_ === 'function' ? jumlahMandiriBelumCek_() : 0,
+      urgentTunggu: urgentBelumLengkap_(keluar).length
     },
     monthly: monthly_(masuk, keluar, year),
     periode: periodeGerak_(masuk, keluar, years),
@@ -2114,11 +2259,14 @@ function setLampiran_(user, p) {
   if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi.');
   try {
     invalidate_();
-    const ex = readAll_(mod).find(function (r) { return r.id === String(p.id || ''); });
+    const semua = readAll_(mod);
+    const ex = semua.find(function (r) { return r.id === String(p.id || ''); });
     if (!ex) throw new Error('Data tidak ditemukan (mungkin sudah dihapus).');
     ensureHead_(m, sheet_(m.sheet));
     const val = {}; val[fld.label] = url;
-    putRow_(m.sheet, ex._row, val);
+    // Barang keluar: satu BAST berisi beberapa barang (No. BAST sama) → pindaian BAST / bukti ACC berlaku untuk semuanya
+    const grup = mod === 'keluar' && ex.noFpb ? semua.filter(function (r) { return r.noFpb === ex.noFpb; }) : [ex];
+    grup.forEach(function (r) { putRow_(m.sheet, r._row, val); });
     invalidate_();
     log_(user, 'LAMPIRAN', mod, fld.label + ' — ' + summary_(ex));
     return { url: url };

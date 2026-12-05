@@ -1,11 +1,13 @@
 {
-  "versi": "2026.12.04",
-  "tanggal": "4 Desember 2026",
+  "versi": "2026.12.05",
+  "tanggal": "5 Desember 2026",
   "catatan": [
-    "Rilis pertama BARDANG untuk BAZNAS daerah."
+    "Pengambilan URGENT di Kasir (Admin): wajib screenshot ACC Direktur, BAST bertanda tangan boleh diunggah menyusul.",
+    "Daftar urgent yang belum lengkap di Scan Barcode - Serah terima, dan pengingat di dashboard.",
+    "Label barcode dan BAST menampilkan sumber barang: Penyedia, Muzaki, Donatur, atau Titipan + nama PIC penitip.",
+    "Asal Barang bertambah: Pengumpulan (Donatur) dan Titipan (Penitip)."
   ],
   "file": [
-    "Code.gs", "QC.gs", "Dokumen.gs", "FormPersediaan.gs", "FormGoogle.gs", "FormProses.gs",
-    "SerahTerima.gs", "Daerah.gs", "Pembaruan.gs", "Index.html", "Javascript.html", "Style.html"
+    "Code.gs", "QC.gs", "Dokumen.gs", "FormPersediaan.gs", "Javascript.html", "Style.html"
   ]
 }

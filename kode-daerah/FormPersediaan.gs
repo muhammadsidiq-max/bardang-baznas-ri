@@ -44,7 +44,7 @@ const FP_MASUK_MAKS = 10;                  // jenis barang dalam satu isian Bara
 const FP_LANJUT = { judul: 'Ada jenis barang lain dari donatur/sumber yang sama?', tidak: 'Tidak, kirim formulir', ya: 'Ya, tambah jenis barang berikutnya' };
 
 // Pilihan ditulis langsung (tidak memakai konstanta file lain) agar tidak bergantung urutan file di proyek.
-const FP_ASAL = ['Pengadaan (Penyedia)', 'Pengumpulan (Muzaki)'];
+const FP_ASAL = ['Pengadaan (Penyedia)', 'Pengumpulan (Muzaki)', 'Pengumpulan (Donatur)', 'Titipan (Penitip)']; // sama dengan ASAL_BARANG di Code.gs
 const FP_KONDISI = ['Baik', 'Rusak', 'Sebagian Rusak'];
 
 const FP_MASUK = [
@@ -328,6 +328,18 @@ function perbaruiPilihanPersediaan_() {
     const it = form.getItemById(Number(itemId));
     if (it) it.asListItem().setChoiceValues(labels.length ? labels : [FP_KOSONG]);
   });
+  // Pilihan "Asal Barang" ikut diperbarui tanpa menyusun ulang form (mis. tambahan Donatur / Titipan)
+  try {
+    const map = JSON.parse(props.getProperty(FP_PROP + '_MAP') || '{}');
+    Object.keys(map).forEach(function (itemId) {
+      if (map[itemId] !== 'asal') return;
+      const it = form.getItemById(Number(itemId));
+      if (!it || it.getType() !== FormApp.ItemType.MULTIPLE_CHOICE) return;
+      const mc = it.asMultipleChoiceItem();
+      const ada = mc.getChoices().map(function (c) { return c.getValue(); });
+      if (ada.join('|') !== FP_ASAL.join('|')) mc.setChoiceValues(FP_ASAL);
+    });
+  } catch (e) { /* form lama tanpa peta: pilihan diperbarui saat form disusun ulang */ }
 }
 
 /** Dipanggil otomatis setiap ada jawaban Google Form. Jangan dijalankan manual. Proses dijamin lewat FormProses.gs. */
@@ -482,8 +494,9 @@ function fpKirimRespons_(respId, email) {
 function fpKirimDokumen_(mod, ids, email) {
   try {
     invalidate_();
-    const rows = readAll_(mod).filter(function (r) { return ids.indexOf(r.id) >= 0; });
+    let rows = readAll_(mod).filter(function (r) { return ids.indexOf(r.id) >= 0; });
     if (!rows.length) throw new Error('data tidak ditemukan setelah disimpan');
+    if (mod === 'keluar' && typeof lengkapiSumberRows_ === 'function') rows = lengkapiSumberRows_(rows); // tanda sumber tiap barang di BAST
     const st = getSettings_();
     const masuk = mod === 'masuk';
     const r = rows[0];

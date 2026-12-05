@@ -159,10 +159,11 @@ function statusQC_() {
     if (!terakhir[r.kode]) terakhir[r.kode] = r;
     if (r.exp && !terakhirExp[r.kode]) terakhirExp[r.kode] = r.exp;
   });
-  const expMasuk = {}, batch = {};
+  const expMasuk = {}, batch = {}, picMasuk = {};
   trx_('masuk').forEach(function (r) {
     if (r.exp && (!expMasuk[r.kode] || r.exp < expMasuk[r.kode])) expMasuk[r.kode] = r.exp;
     if (r.batch && !batch[r.kode]) batch[r.kode] = r.batch;
+    if (r.pic && !picMasuk[r.kode]) picMasuk[r.kode] = r.pic; // PIC yang menyerahkan / menitipkan (untuk label)
   });
   const map = {}, list = [];
   computeStock_().list.forEach(function (s) {
@@ -187,7 +188,7 @@ function statusQC_() {
     const qcHari = q ? qcSelisih_(q.tanggal, today) : null;
     const o = {
       kode: s.kode, barcode: s.barcode || '', nama: s.nama, satuan: s.satuan, kategori: s.kategori, lokasi: s.lokasi,
-      sumber: s.sumber, asal: s.asal, stok: s.stok, masukPertama: s.masukPertama || '', masukTerakhir: s.masukTerakhir || '',
+      sumber: s.sumber, asal: s.asal, pic: picMasuk[s.kode] || '', stok: s.stok, masukPertama: s.masukPertama || '', masukTerakhir: s.masukTerakhir || '',
       exp: exp, sisa: sisa, umur: umur, batch: batch[s.kode] || (q && q.batch) || '',
       lvl: lvl, teks: teks, why: why.join(' · '), blokir: lvl === 4,
       qcTanggal: q ? q.tanggal : '', qcHasil: q ? q.hasil : '', qcTindakan: q ? q.tindakan : '',
@@ -276,6 +277,14 @@ function cekKeluarQC_(rec, ex) {
 function scanKeluar_(user, p) {
   const raw = Array.isArray(p.items) ? p.items : [];
   if (!raw.length) throw new Error('Keranjang masih kosong. Scan barang dulu.');
+  // Pengambilan URGENT: hanya Admin; wajib nama pemberi ACC, alasan, dan screenshot ACC (WhatsApp) dari user
+  const ug = p.urgent && typeof p.urgent === 'object' ? p.urgent : null;
+  if (ug) {
+    if (!user || user.role !== 'Admin') throw new Error('Pengambilan urgent hanya bisa dicatat oleh Admin.');
+    if (!String(ug.acc || '').trim()) throw new Error('Isi nama Direktur/Kepala Biro yang memberi ACC urgent.');
+    if (!String(ug.alasan || '').trim()) throw new Error('Isi alasan pengambilan urgent.');
+    if (!ug.bukti || !ug.bukti.data) throw new Error('Lampirkan screenshot ACC/oke dari Direktur (WhatsApp).');
+  }
   if (raw.length > 50) throw new Error('Maksimal 50 jenis barang dalam satu BAST.');
   invalidate_();
   pastikanBarcode_();
@@ -304,8 +313,15 @@ function scanKeluar_(user, p) {
     umum[f.key] = v == null ? '' : v;
   });
   if (p.record && p.record.emailPengisi) umum.emailPengisi = String(p.record.emailPengisi).trim();
+  let isiUrgent = null;
+  if (ug) {
+    const nama = String(ug.bukti.name || 'Screenshot ACC urgent.jpg');
+    const up = uploadFile_({ data: ug.bukti.data, mime: ug.bukti.mime, name: 'ACC Urgent - ' + nama });
+    isiUrgent = { urgent: 'Ya', accUrgent: String(ug.acc).trim().slice(0, 150), alasanUrgent: String(ug.alasan).trim().slice(0, 500), buktiUrgent: up.url };
+  }
   const ids = [];
   let nomor = '';
+  ISIAN_SERVER_ = isiUrgent ? { mod: 'keluar', isi: isiUrgent } : null;
   try {
     items.forEach(function (x) {
       const input = Object.assign({}, umum, { id: '', kode: x.kode, qty: x.qty });
@@ -324,12 +340,35 @@ function scanKeluar_(user, p) {
       catch (e2) { log_(user, 'GAGAL BATAL SCAN', 'keluar', id + ' — ' + (e2 && e2.message ? e2.message : e2)); }
     });
     throw new Error((ids.length ? 'Dibatalkan, tidak ada yang tersimpan. ' : '') + (e && e.message ? e.message : e));
-  }
-  log_(user, 'SCAN KELUAR', 'keluar', nomor + ' — ' + items.map(function (x) { return x.nama + ' ' + x.qty + ' ' + x.satuan; }).join('; '));
-  return { noFpb: nomor, ids: ids };
+  } finally { ISIAN_SERVER_ = null; }
+  log_(user, ug ? 'SCAN KELUAR URGENT' : 'SCAN KELUAR', 'keluar', nomor + ' — ' + items.map(function (x) { return x.nama + ' ' + x.qty + ' ' + x.satuan; }).join('; ') +
+    (isiUrgent ? ' — ACC: ' + isiUrgent.accUrgent : ''));
+  return { noFpb: nomor, ids: ids, urgent: !!ug };
+}
+
+/** Salinan baris Barang Keluar yang dilengkapi asal/sumber/PIC penitip dari Master Barang (untuk BAST). */
+function lengkapiSumberRows_(rows) {
+  let map = {};
+  try { map = statusQC_().map || {}; } catch (e) { map = {}; }
+  return rows.map(function (r) {
+    const m = map[r.kode] || {};
+    return Object.assign({}, r, { asal: r.asal || m.asal || '', sumber: r.sumber || m.sumber || '', pic: m.pic || '' });
+  });
 }
 
 /* ===================== LABEL BARCODE ===================== */
+/**
+ * Tanda sumber barang untuk label & BAST, mis. "PENYEDIA: PT Abadi", "MUZAKI: Bpk. Fulan",
+ * "DONATUR: PT X", "TITIPAN: Divisi Y · PIC penitip: Budi". Kosong bila asal & sumber belum diisi.
+ */
+function tandaSumber_(asal, sumber, pic) {
+  asal = String(asal || ''); sumber = String(sumber || '').trim(); pic = String(pic || '').trim();
+  const jenis = /^Titipan/i.test(asal) ? 'TITIPAN' : /Donatur/i.test(asal) ? 'DONATUR'
+    : /^Pengumpulan|Muzaki/i.test(asal) ? 'MUZAKI' : /^Pengadaan|Penyedia/i.test(asal) ? 'PENYEDIA' : '';
+  if (!jenis && !sumber) return '';
+  return (jenis || 'SUMBER') + (sumber ? ': ' + sumber : '') + (jenis === 'TITIPAN' && pic ? ' · PIC penitip: ' + pic : '');
+}
+
 /** Data label untuk semua barang di Master Barang (pola batang dibuat server). */
 function labelData_() {
   pastikanBarcode_();
@@ -341,7 +380,7 @@ function labelData_() {
     items: q.list.filter(function (x) { return barcodeSah_(x.barcode); }).map(function (x) {
       return { kode: x.kode, barcode: x.barcode, pola: code128Pola_(x.barcode), nama: x.nama, satuan: x.satuan, lokasi: x.lokasi,
         stok: x.stok, ada: x.ada, masuk: x.masukPertama, exp: x.exp, batch: x.batch, labelCetak: x.labelCetak, lvl: x.lvl, teks: x.teks,
-        isiPaket: x.isiPaket };
+        isiPaket: x.isiPaket, asal: x.asal || '', sumber: x.sumber || '', pic: x.pic || '' };
     }).sort(function (a, b) { return (a.labelCetak ? 1 : 0) - (b.labelCetak ? 1 : 0) || String(b.masuk).localeCompare(String(a.masuk)); })
   };
 }
@@ -388,6 +427,7 @@ function labelPdf_(items) {
       '<div style="font-size:7pt;font-weight:bold;border-bottom:0.3mm solid #000">GUDANG ' + esc(inst).toUpperCase() + '</div>' +
       '<div style="font-size:9pt;font-weight:bold;margin:1mm 0">' + esc(x.nama) + '</div>' +
       (x.isiPaket ? '<div style="font-size:6.5pt">Isi: ' + esc(String(x.isiPaket).split(/\r?\n/).filter(String).join(', ')).slice(0, 110) + '</div>' : '') +
+      (tandaSumber_(x.asal, x.sumber, x.pic) ? '<div style="font-size:6.5pt;font-weight:bold">' + esc(tandaSumber_(x.asal, x.sumber, x.pic)).slice(0, 120) + '</div>' : '') +
       '<div style="font-size:0;white-space:nowrap;padding-left:3mm">' + bars(code128Pola_(x.barcode)) + '</div>' +
       '<div style="font:bold 9pt monospace;letter-spacing:1pt;text-align:center">' + esc(x.barcode) + '</div>' +
       '<div style="font-size:7pt">Masuk: ' + qcTgl_(x.masukPertama) + ' &nbsp; Exp: <b>' + (x.exp ? qcTgl_(x.exp) : '-') + '</b><br>' + esc(x.kode) + '</div></td>';
@@ -693,7 +733,8 @@ function ringkasSerah_(g, adminLihat) {
       // Barang masuk: data label agar pengirim bisa mencetak & menempel label sebelum/ saat menaruh barang
       if (mod === 'masuk' && barcodeSah_(m.barcode)) {
         it.label = { kode: x.kode, barcode: m.barcode, pola: code128Pola_(m.barcode), nama: x.nama, satuan: x.satuan, lokasi: m.lokasi || '',
-          masuk: m.tanggalMasuk || x.tanggal, exp: q.exp || x.exp || '', isiPaket: it.isiPaket, labelCetak: m.labelCetak || '' };
+          masuk: m.tanggalMasuk || x.tanggal, exp: q.exp || x.exp || '', isiPaket: it.isiPaket, labelCetak: m.labelCetak || '',
+          asal: x.asal || m.asal || '', sumber: x.sumber || m.sumber || '', pic: x.pic || '' };
       }
       return it;
     })
@@ -848,7 +889,7 @@ function serahDaftar_() {
   });
   menunggu.sort(function (a, b) { return (a.batasSerah || '9').localeCompare(b.batasSerah || '9'); });
   cek.sort(function (a, b) { return (b.tanggalSerah || '').localeCompare(a.tanggalSerah || ''); });
-  return { menunggu: menunggu, cek: cek };
+  return { menunggu: menunggu, cek: cek, urgent: urgentBelumLengkap_(readAll_('keluar')) };
 }
 
 /** Petugas menandai serah terima mandiri sudah dicek (barang & dokumen fisik sesuai). */
@@ -901,7 +942,9 @@ const HURUF_5X7_ = {
   'U': [17, 17, 17, 17, 17, 17, 14], 'V': [17, 17, 17, 17, 17, 10, 4], 'W': [17, 17, 17, 21, 21, 21, 10], 'X': [17, 17, 10, 4, 10, 17, 17],
   'Y': [17, 17, 10, 4, 4, 4, 4], 'Z': [31, 1, 2, 4, 8, 16, 31],
   '-': [0, 0, 0, 31, 0, 0, 0], ':': [0, 12, 12, 0, 12, 12, 0], '/': [1, 1, 2, 4, 8, 16, 16], '.': [0, 0, 0, 0, 0, 12, 12],
-  '#': [10, 10, 31, 10, 31, 10, 10], ' ': [0, 0, 0, 0, 0, 0, 0]
+  '#': [10, 10, 31, 10, 31, 10, 10], ' ': [0, 0, 0, 0, 0, 0, 0],
+  ',': [0, 0, 0, 0, 12, 4, 8], '(': [2, 4, 8, 8, 8, 4, 2], ')': [8, 4, 2, 2, 2, 4, 8], '&': [12, 18, 20, 8, 21, 18, 13],
+  "'": [4, 4, 8, 0, 0, 0, 0], '+': [0, 4, 4, 31, 4, 4, 0]
 };
 
 /**
@@ -915,11 +958,16 @@ function barcodePng_(teks, caption) {
   let n = diam * 2;
   for (let i = 0; i < pola.length; i++) n += Number(pola.charAt(i));
   const wBar = n * mod;
-  const cap = String(caption || '').toUpperCase().split('').filter(function (c) { return HURUF_5X7_[c]; }).join('');
+  // caption boleh satu teks atau beberapa baris (array), mis. kode serah terima + tanda sumber barang
+  const caps = (Array.isArray(caption) ? caption : [caption]).map(function (c) {
+    return String(c || '').toUpperCase().replace(/[·•]/g, '-').split('').filter(function (ch) { return HURUF_5X7_[ch]; }).join('').trim();
+  }).filter(String);
   const sk = 2; // skala huruf
-  const wCap = cap ? cap.length * 6 * sk + 2 * sk * 2 : 0;
+  const panjang = caps.reduce(function (m, c) { return Math.max(m, c.length); }, 0);
+  const wCap = caps.length ? panjang * 6 * sk + 2 * sk * 2 : 0;
   const w = Math.max(wBar, wCap);
-  const hCap = cap ? 4 + 7 * sk + 3 : 0;
+  const hBaris = 4 + 7 * sk + 3;
+  const hCap = caps.length * hBaris;
   const h = tinggi + hCap;
   const baris = [];
   for (let i = 0; i < w; i++) baris.push(255);
@@ -931,9 +979,9 @@ function barcodePng_(teks, caption) {
   }
   const raw = [];
   for (let y = 0; y < tinggi; y++) { raw.push(0); for (let i = 0; i < w; i++) raw.push(baris[i]); }
-  if (cap) {
+  caps.forEach(function (cap) {
     const x0 = Math.floor((w - (cap.length * 6 - 1) * sk) / 2);
-    for (let y = 0; y < hCap; y++) {
+    for (let y = 0; y < hBaris; y++) {
       raw.push(0);
       const gy = Math.floor((y - 4) / sk);
       for (let i = 0; i < w; i++) {
@@ -945,7 +993,7 @@ function barcodePng_(teks, caption) {
         raw.push(v);
       }
     }
-  }
+  });
   // zlib tanpa kompresi (blok "stored") + adler32
   const z = [0x78, 0x01];
   for (let off = 0; off < raw.length; off += 65535) {
@@ -989,10 +1037,31 @@ function cariParagrafAtas_(body, re, maks) {
  *    sejajar baris Lampiran sehingga tidak menambah tinggi halaman.
  * Teks "Kode serah terima" sudah tergambar di dalam gambar barcode.
  */
-function kepalaDokumen_(doc, kode, pakaiLampiran) {
+/** Pecah teks menjadi beberapa baris pendek (untuk teks di bawah barcode). */
+function pecahBaris_(teks, maks, nBaris) {
+  const kata = String(teks || '').split(/\s+/).filter(String), out = [];
+  let b = '';
+  kata.forEach(function (k) {
+    if (!b) b = k;
+    else if ((b + ' ' + k).length <= maks) b += ' ' + k;
+    else { out.push(b); b = k; }
+  });
+  if (b) out.push(b);
+  return out.slice(0, nBaris || 3).map(function (x) { return x.length > maks ? x.slice(0, maks - 1) + '.' : x; });
+}
+
+function kepalaDokumen_(doc, kode, pakaiLampiran, tanda) {
   const body = doc.getBody();
-  const lebar = 128; // pt ≈ 45 mm: mudah dipindai kamera HP
-  const g = kode ? barcodePng_(kode, 'KODE SERAH TERIMA: ' + kode) : null;
+  // Tanda sumber barang (Penyedia/Muzaki/Donatur/Titipan) di bawah barcode; tanpa barcode → teks kecil di kanan atas
+  // Tiap bagian (sumber, PIC penitip) maks. 2 baris agar nama PIC selalu ikut tercetak
+  const tandaBaris = tanda ? String(tanda).split(' · ').reduce(function (acc, bag) { return acc.concat(pecahBaris_(bag, 32, 2)); }, []).slice(0, 4) : [];
+  const tulisTanda = function (p) {
+    p.setAlignment(DocumentApp.HorizontalAlignment.RIGHT).setSpacingBefore(0).setSpacingAfter(2).setLineSpacing(1);
+    p.editAsText().setText(String(tanda));
+    p.editAsText().setFontSize(8).setBold(true);
+  };
+  const lebar = tandaBaris.length ? 150 : 128; // pt ≈ 45–53 mm: mudah dipindai kamera HP
+  const g = kode ? barcodePng_(kode, ['KODE SERAH TERIMA: ' + kode].concat(tandaBaris)) : null;
   const tinggi = g ? Math.round(lebar * g.h / g.w) : 0;
   const iL = cariParagrafAtas_(body, /^\s*Lampiran\s+I+\s+Internal\s+Memo/i, 4);
   if (!pakaiLampiran && iL >= 0) {
@@ -1006,12 +1075,17 @@ function kepalaDokumen_(doc, kode, pakaiLampiran) {
     if (g) {
       p.setAlignment(DocumentApp.HorizontalAlignment.RIGHT).setSpacingBefore(0).setSpacingAfter(4).setLineSpacing(1);
       p.appendInlineImage(g.blob).setWidth(lebar).setHeight(tinggi);
+    } else if (tanda) {
+      tulisTanda(p);
     } else {
       body.removeChild(p);
     }
     return;
   }
-  if (!g) return;
+  if (!g) {
+    if (tanda) tulisTanda(body.insertParagraph(0, ''));
+    return;
+  }
   if (iL >= 0) {
     // Barcode melayang di kanan atas (tidak mendorong isi ke bawah)
     try {
