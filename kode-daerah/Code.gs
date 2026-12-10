@@ -17,7 +17,7 @@
 const SPREADSHEET_ID = '1JrYIyAO3QMq1Me5S2BmIbzOxrqLjtku1uhIsnZODrO0';
 const APP_NAME = 'BARDANG BAZNAS RI';
 // Versi kode. Naikkan setiap menerbitkan pembaruan untuk BAZNAS daerah (lihat Pembaruan.gs).
-const BARDANG_VERSI = '2026.12.05';
+const BARDANG_VERSI = '2026.12.10';
 // Identitas pengembang: ditampilkan di aplikasi dan diperiksa setiap kali aplikasi dipakai.
 const APP_CREDIT = 'Developed by Muhamad Akbar Sidiq NIA: 15110060 | November 2026';
 const APP_CREDIT_SIG = 'b17b094dbeb0148e7e33fc996ce941ca8361b6cb39730afe62cd4a13aba1c537';
@@ -404,6 +404,10 @@ function trx_(mod) {
  * Bila memang perlu diubah: jalankan bukaKunciFormat() dari editor (terbuka 30 menit), ubah, selesai.
  */
 const FORMAT_TERKUNCI = ['BAST_PREFIX', 'KODE_NP_MASUK', 'KODE_NP_KELUAR', 'NO_KELUAR_FORMAT', 'NO_MASUK_FORMAT', 'DOMAIN_EMAIL'];
+/** BARDANG daerah yang dikelola pusat: pengaturan berisi file Google Drive milik akun pusat, hanya diatur pusat. */
+const KUNCI_DAERAH = ['FOLDER_LAMPIRAN_ID', 'ADZAN_FILE_ID', 'ADZAN_SUBUH_FILE_ID'];
+/** Template dokumen daerah: hanya template pusat atau salinan di folder daerahnya sendiri (DaerahPusat.gs). */
+const TEMPLATE_KEYS = ['TEMPLATE_BAST_ID', 'TEMPLATE_SPPB_ID'];
 /** Satu-satunya domain email yang boleh mengisi Google Form dan menerima PDF. Tidak bisa diubah dari aplikasi. */
 const DOMAIN_KANTOR = 'baznas.go.id';
 // Akun Admin di BARDANG PUSAT hanya bisa dibuka lewat kode verifikasi yang dikirim ke email ini
@@ -633,8 +637,14 @@ function niaJabatan_(nia, jabatan) {
 }
 
 /* ===================== WEB APP ===================== */
-function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+function doGet(e) {
+  const t = HtmlService.createTemplateFromFile('Index');
+  // Parameter link (?formulir=…&d=…) diteruskan ke halaman: formulir tanpa login & BARDANG daerah (Formulir.gs, DaerahPusat.gs)
+  const prm = {};
+  const asal = (e && e.parameter) || {};
+  ['formulir', 'd'].forEach(function (k) { if (asal[k]) prm[k] = String(asal[k]).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40); });
+  t.param = JSON.stringify(prm).replace(/</g, '\\u003c');
+  return t.evaluate()
     .setTitle(APP_NAME)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     // ALLOWALL: agar bisa dibuka di dalam aplikasi BARDANG yang dipasang di HP/laptop (PWA/APK)
@@ -650,10 +660,16 @@ function api(token, action, p) {
   p = p || {};
   try {
     if (!creditValid_()) throw new Error('Aplikasi tidak dapat dijalankan karena identitas pengembang telah diubah. Hubungi pengembang aplikasi.');
-    if (action === 'login') return ok_(login_(p.username, p.password, p.perangkat));
-    if (action === 'loginOtp') return ok_(loginOtp_(p.tiket, p.kode, !!p.ingat));
-    // Link Google Form untuk halaman depan & login (tanpa login)
-    if (action === 'publicForms') return ok_(typeof linkFormPublik_ === 'function' ? linkFormPublik_() : []);
+    // BARDANG daerah yang dikelola pusat (DaerahPusat.gs): halaman tanpa login memakai link ?d=<kode daerah>
+    kembaliPusat_(); // setiap panggilan mulai dari pusat
+    const kodeLink = String(p.__d || '').trim();
+    delete p.__d;
+    if (kodeLink && typeof pakaiDaerah_ === 'function') pakaiDaerah_(kodeLink);
+    // Login selalu mulai dari pusat: akun daerah dikenali dari username-nya
+    if (action === 'login') { kembaliPusat_(); return ok_(login_(p.username, p.password, p.perangkat)); }
+    if (action === 'loginOtp') { kembaliPusat_(); return ok_(loginOtp_(p.tiket, p.kode, !!p.ingat)); }
+    // Link formulir untuk halaman depan & login (tanpa login): Google Form pusat, atau Formulir BARDANG (Formulir.gs)
+    if (action === 'publicForms') return ok_(linkFormPublikSemua_());
     // Suara adzan untuk halaman depan (tanpa login)
     if (action === 'adzanAudio') return ok_(adzanAudio_(p.jenis === 'subuh' ? 'subuh' : 'umum'));
     // Serah terima mandiri dengan barcode BAST + PIN dari email (tanpa login). Petugas yang login tidak perlu PIN.
@@ -661,7 +677,14 @@ function api(token, action, p) {
       wajibQC_();
       let u = null;
       if (token) { try { u = auth_(token); } catch (e) { u = null; } }
+      // Akun dari pusat/daerah lain diperlakukan sebagai pengunjung (wajib PIN), tidak bisa melewati PIN di gudang lain
+      if (u && String(u.daerah || '') !== daerahAktif_()) u = null;
       return ok_(action === 'mandiriInfo' ? mandiriInfo_(u, p) : mandiriSelesai_(u, p));
+    }
+    // Formulir BARDANG tanpa login (Formulir.gs)
+    if (typeof apiPublikTambahan_ === 'function') {
+      const pub = apiPublikTambahan_(action, p);
+      if (pub) return ok_(pub.data);
     }
     // Rincian QC satu barang untuk dashboard publik (tanpa login, hanya lihat)
     if (action === 'publicQcDetail') {
@@ -674,11 +697,22 @@ function api(token, action, p) {
       return ok_({ dashboard: getDashboard_(), instansi: getSettings_().INSTANSI, credit: APP_CREDIT, linkKamera: linkKamera_() });
     }
     const user = auth_(token);
+    // Akun daerah bekerja di spreadsheet daerahnya sendiri; akun pusat selalu di spreadsheet pusat
+    if (user.daerah) {
+      try { pakaiDaerah_(user.daerah); }
+      catch (eD) { CacheService.getScriptCache().remove('sess_' + token); throw new Error('SESSION_EXPIRED'); }
+    } else kembaliPusat_();
+    const daerah = daerahAktif_();
+    const tanpaGoogleForm = function () {
+      throw new Error('BARDANG daerah memakai Formulir BARDANG (tanpa Google Form). Link formulir ada di menu Isian Formulir.');
+    };
     switch (action) {
       case 'bootstrap':
         if (typeof pastikanBarcode_ === 'function') { try { pastikanBarcode_(); } catch (e) { /* dicoba lagi lain kali */ } }
-        return ok_({ user: user, credit: APP_CREDIT, schema: publicSchema_(), refs: getRefs_(), settings: getSettings_(),
-        formUrl: typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', linkKamera: linkKamera_() });
+        return ok_({ user: Object.assign({}, user, { pusat: !daerah && bardangPusat_(),
+          // Masih memakai password sementara dari pusat → aplikasi meminta ganti password
+          wajibGantiPassword: !!(daerah && typeof pwSementara_ === 'function' && (pwSementara_(daerah) || {}).u === user.username) }), credit: APP_CREDIT, schema: publicSchema_(), refs: getRefs_(), settings: getSettings_(),
+        formUrl: !daerah && typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', linkKamera: linkKamera_() });
       case 'refs': return ok_(getRefs_());
       // Barcode, scan barang keluar, label, dan QC (QC.gs)
       case 'qcInfo': wajibQC_(); return ok_(qcPublik_());
@@ -705,12 +739,13 @@ function api(token, action, p) {
         need_(user, CAN_WRITE);
         if (typeof kirimUlangEmail_ !== 'function') throw new Error('File FormProses.gs belum ditambahkan ke proyek Apps Script.');
         return ok_(kirimUlangEmail_(user, p));
-      case 'formPersediaanInfo': return ok_({
+      case 'formPersediaanInfo': if (daerah) tanpaGoogleForm(); return ok_({
         url: typeof fpUrl_ === 'function' ? fpUrl_() : '', siap: typeof buatFormPersediaan_ === 'function',
         versiLama: typeof FP_VERSI !== 'undefined' && !!fpUrl_() && PropertiesService.getScriptProperties().getProperty(FP_PROP + '_VER') !== FP_VERSI
       });
       case 'buatFormPersediaan':
         need_(user, ['Admin']);
+        if (daerah) tanpaGoogleForm();
         if (typeof buatFormPersediaan_ !== 'function') throw new Error('File FormPersediaan.gs belum ditambahkan ke proyek Apps Script.');
         try { return ok_(buatFormPersediaan_()); }
         catch (e) { throw new Error('Google Form belum bisa dibuat dari aplikasi (' + e.message + '). Jalankan fungsi buatFormPersediaan sekali dari editor Apps Script untuk memberi izin.'); }
@@ -719,22 +754,27 @@ function api(token, action, p) {
       case 'arsipList': return ok_(listArsip_());
       case 'arsipUpload': need_(user, CAN_WRITE); return ok_(uploadArsip_(user, p));
       case 'arsipDelete': need_(user, CAN_DELETE); return ok_(deleteArsip_(user, p.id));
-      case 'formInfo': return ok_({
+      case 'formInfo': if (daerah) tanpaGoogleForm(); return ok_({
         url: typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', siap: typeof buatGoogleForm_ === 'function',
         versiLama: typeof FORM_VERSI !== 'undefined' && !!googleFormUrl_() && PropertiesService.getScriptProperties().getProperty('GFORM_TITIPAN_ID_VER') !== FORM_VERSI
       });
       case 'buatForm':
         need_(user, ['Admin']);
+        if (daerah) tanpaGoogleForm();
         if (typeof buatGoogleForm_ !== 'function') throw new Error('File FormGoogle.gs belum ditambahkan ke proyek Apps Script.');
         try { return ok_(buatGoogleForm_()); }
         catch (e) { throw new Error('Google Form belum bisa dibuat dari aplikasi (' + e.message + '). Jalankan fungsi buatGoogleForm sekali dari editor Apps Script untuk memberi izin.'); }
       // Pemantauan & perbaikan cepat PDF Google Form (Admin)
       case 'statusPdf':
         need_(user, ['Admin']);
+        // Daerah: PDF dikirim langsung saat isian Formulir BARDANG disetujui (lihat menu Isian Formulir)
+        if (daerah) return ok_({ hit: { ok: 0, menunggu: 0, gagal: 0, ditolak: 0, tanpaEmail: 0 }, masalah: [], trigger: [],
+          kuota: MailApp.getRemainingDailyQuota(), domain: domainEmail_(), zona: [] });
         if (typeof statusPdf_ !== 'function') throw new Error('File FormProses.gs belum ditambahkan ke proyek Apps Script.');
         return ok_(statusPdf_());
       case 'ulangPdfGagal':
         need_(user, ['Admin']);
+        if (daerah) throw new Error('Untuk BARDANG daerah, kirim ulang PDF dari menu Isian Formulir (tombol Kirim ulang PDF).');
         if (typeof ulangPdfGagal_ !== 'function') throw new Error('File FormProses.gs belum ditambahkan ke proyek Apps Script.');
         return ok_(ulangPdfGagal_(user));
       case 'changePassword': return ok_(changePassword_(user, p.oldPassword, p.newPassword));
@@ -743,13 +783,17 @@ function api(token, action, p) {
       case 'deleteUser': need_(user, ['Admin']); return ok_(deleteUser_(user, p.username));
       case 'pembaruan':
         need_(user, ['Admin']);
+        // Daerah yang dikelola pusat memakai kode pusat: selalu versi terbaru, tidak perlu menempel kode
+        if (daerah) return ok_({ versi: BARDANG_VERSI, pusat: false, ada: false, terbaru: BARDANG_VERSI, tanggal: '', catatan: [], file: [] });
         if (typeof infoPembaruan_ !== 'function') throw new Error('File Pembaruan.gs belum ditambahkan ke proyek Apps Script.');
         return ok_(infoPembaruan_(!!p.paksa));
       case 'settings': return ok_(Object.assign({}, getSettings_(), {
         DOMAIN_EMAIL: bardangPusat_() ? DOMAIN_KANTOR : domainEmail_().join(', '), _pusat: bardangPusat_(),
-        _kunci: !formatTerbuka_(), _zona: cekZonaWaktu_(),
-        _waToken: !!PropertiesService.getScriptProperties().getProperty('TG_TOKEN'), // token tidak pernah dikirim ke browser
-        _tgChat: !!PropertiesService.getScriptProperties().getProperty('TG_CHAT_ID')
+        // Admin daerah boleh mengubah kode/format nomor sendiri (diperiksa agar tidak bertabrakan, lihat cekFormatNomor_)
+        _kunci: !formatTerbuka_() && !daerah, _zona: cekZonaWaktu_(),
+        _waToken: !daerah && !!PropertiesService.getScriptProperties().getProperty('TG_TOKEN'), // token tidak pernah dikirim ke browser
+        _tgChat: !daerah && !!PropertiesService.getScriptProperties().getProperty('TG_CHAT_ID'),
+        _daerah: daerah
       }));
       case 'ujiWa':
         need_(user, ['Admin']);
@@ -757,7 +801,12 @@ function api(token, action, p) {
         return ok_(ujiWhatsApp_(user));
       case 'saveSettings': need_(user, ['Admin']); return ok_(saveSettings_(user, p.settings || {}));
       case 'logout': CacheService.getScriptCache().remove('sess_' + token); return ok_(true);
-      default: throw new Error('Aksi tidak dikenal: ' + action);
+      default: {
+        // Isian Formulir & Daerah (Formulir.gs, DaerahPusat.gs)
+        const tambahan = typeof apiTambahan_ === 'function' ? apiTambahan_(user, action, p) : null;
+        if (tambahan) return ok_(tambahan.data);
+        throw new Error('Aksi tidak dikenal: ' + action);
+      }
     }
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e) };
@@ -765,6 +814,13 @@ function api(token, action, p) {
 }
 
 function ok_(data) { return { ok: true, data: data }; }
+
+/** Aksi tambahan dari file lain: Isian Formulir (Formulir.gs) dan Daerah (DaerahPusat.gs). null = bukan aksi mereka. */
+function apiTambahan_(user, action, p) {
+  if (typeof apiIsian_ === 'function') { const r = apiIsian_(user, action, p); if (r) return r; }
+  if (typeof apiDaerah_ === 'function') { const r = apiDaerah_(user, action, p); if (r) return r; }
+  return null;
+}
 
 /** Fitur barcode & QC butuh file QC.gs di proyek Apps Script. */
 function wajibQC_() {
@@ -806,7 +862,12 @@ function login_(username, password, perangkat) {
   const fails = Number(cache.get(failKey) || 0);
   if (fails >= 5) throw new Error('Terlalu banyak percobaan gagal. Coba lagi dalam 10 menit.');
 
-  const u = readUsers_().find(function (x) { return x.username === username; });
+  let u = readUsers_().find(function (x) { return x.username === username; });
+  // Bukan akun pusat: mungkin akun BARDANG daerah (DaerahPusat.gs) → buka spreadsheet daerahnya
+  if (!u && typeof cariAkunDaerah_ === 'function') {
+    const kode = cariAkunDaerah_(username);
+    if (kode) { pakaiDaerah_(kode); u = readUsers_().find(function (x) { return x.username === username; }); }
+  }
   if (!u || !u.aktif || !cekPassword_(u, password)) {
     cache.put(failKey, String(fails + 1), 600);
     throw new Error('Username atau password salah.');
@@ -823,6 +884,7 @@ function login_(username, password, perangkat) {
 
 function buatSesi_(u) {
   const session = { username: u.username, nama: u.nama, role: u.role };
+  if (daerahAktif_()) session.daerah = daerahAktif_(); // akun BARDANG daerah: semua data dari spreadsheet daerahnya
   const token = Utilities.getUuid();
   CacheService.getScriptCache().put('sess_' + token, JSON.stringify(session), SESSION_TTL);
   log_(session, 'LOGIN', 'users', '');
@@ -930,6 +992,12 @@ function auth_(token) {
   try { sesi = JSON.parse(raw); } catch (e) { cache.remove('sess_' + token); throw new Error('SESSION_EXPIRED'); }
   // Akun yang dihapus / dinonaktifkan admin langsung keluar dari aplikasi
   if (cache.get('blok_' + sesi.username)) { cache.remove('sess_' + token); throw new Error('SESSION_EXPIRED'); }
+  // Sesi terikat ke tempat akunnya (pusat atau satu daerah). Akun daerah yang dihapus / dipindah tidak bisa memakai sesi lama.
+  if (typeof cariAkunDaerah_ === 'function') {
+    let milik = null;
+    try { milik = cariAkunDaerah_(sesi.username); } catch (e) { milik = null; }
+    if (milik !== null && String(milik || '') !== String(sesi.daerah || '')) { cache.remove('sess_' + token); throw new Error('SESSION_EXPIRED'); }
+  }
   // Role/nama yang diubah admin langsung berlaku tanpa harus login ulang
   const akun = cache.get('akun_' + sesi.username);
   if (akun) {
@@ -1013,6 +1081,8 @@ function saveUser_(admin, u) {
     const users = readUsers_();
     const ex = users.find(function (x) { return x.username === username; });
     if (u.isNew && ex) throw new Error('Username sudah dipakai.');
+    // Username berlaku di semua BARDANG (pusat & daerah yang dikelola pusat), karena login memakai satu halaman
+    if (u.isNew && typeof usernameDipakai_ === 'function' && usernameDipakai_(username)) throw new Error('Username sudah dipakai di BARDANG pusat atau daerah lain. Pilih username lain.');
     if (!u.isNew && !ex) throw new Error('Pengguna tidak ditemukan.');
     if (ex && username === admin.username && (u.role !== 'Admin' || !aktif)) {
       throw new Error('Anda tidak bisa menonaktifkan atau menurunkan role akun sendiri.');
@@ -1028,10 +1098,12 @@ function saveUser_(admin, u) {
     const row = [username, String(u.nama).trim(), u.role, aktif, salt, h, ex ? sh.getRange(ex._row, 7).getValue() : new Date()];
     if (ex) sh.getRange(ex._row, 1, 1, row.length).setValues([row]);
     else sh.appendRow(row);
+    if (!ex && daerahAktif_() && typeof catatAkunDaerah_ === 'function') catatAkunDaerah_(username, daerahAktif_());
     const cache = CacheService.getScriptCache();
     if (aktif) cache.remove('blok_' + username); else cache.put('blok_' + username, '1', SESSION_TTL);
     cache.put('akun_' + username, JSON.stringify({ role: u.role, nama: String(u.nama).trim() }), SESSION_TTL); // berlaku di sesi yang sedang terbuka
     log_(admin, ex ? 'UBAH' : 'TAMBAH', 'users', username + ' (' + u.role + ')' + (u.password && ex ? ' — password direset' : ''));
+    if (u.password && ex && daerahAktif_() && typeof lupakanPwSementara_ === 'function') lupakanPwSementara_(daerahAktif_(), username);
     return true;
   } finally { lock.releaseLock(); }
 }
@@ -1050,6 +1122,7 @@ function deleteUser_(admin, username) {
     const adminAktif = users.filter(function (x) { return x.role === 'Admin' && x.aktif && x.username !== username; });
     if (ex.role === 'Admin' && !adminAktif.length) throw new Error('Tidak bisa menghapus Admin aktif terakhir.');
     sheet_(SH.USERS).deleteRow(ex._row);
+    if (daerahAktif_() && typeof hapusAkunDaerah_ === 'function') hapusAkunDaerah_(username);
     CacheService.getScriptCache().put('blok_' + username, '1', SESSION_TTL); // sesi yang sedang terbuka ikut berakhir
     log_(admin, 'HAPUS', 'users', username + ' (' + ex.role + ')');
     return true;
@@ -1069,6 +1142,8 @@ function changePassword_(user, oldPw, newPw) {
   const salt = Utilities.getUuid();
   sheet_(SH.USERS).getRange(u._row, 5, 1, 2).setValues([[salt, hashPassword_(salt, newPw)]]);
   log_(user, 'GANTI PASSWORD', 'users', '');
+  // Admin daerah mengganti password sementara dari pusat: pusat tidak menyimpan password itu lagi
+  if (daerahAktif_() && typeof lupakanPwSementara_ === 'function') lupakanPwSementara_(daerahAktif_(), user.username);
   return true;
 }
 
@@ -1095,7 +1170,78 @@ let MEMO_ = {};
  * Dengan begitu salinan daerah TIDAK PERNAH membuka spreadsheet pusat, dan pusat tidak pernah membuka spreadsheet lain.
  */
 let ID_SS_ = '';
+/*
+ * BARDANG DAERAH YANG DIKELOLA PUSAT (lihat DaerahPusat.gs)
+ * Satu proyek & satu link aplikasi, tetapi setiap daerah memakai spreadsheet datanya sendiri.
+ * Spreadsheet aktif dipilih per panggilan: dari akun yang login (akun daerah) atau dari link ?d=<kode> (halaman tanpa login).
+ */
+let ID_DAERAH_ = '', KODE_DAERAH_ = '';
+/** Kode daerah yang sedang dibuka pada panggilan ini ('' = pusat). */
+function daerahAktif_() { return KODE_DAERAH_; }
+/** Pindah ke spreadsheet daerah (kode + ID spreadsheet), atau kembali ke pusat bila kode kosong. Memo data ikut dikosongkan. */
+function aturTenant_(kode, ssId) {
+  KODE_DAERAH_ = kode ? String(kode) : '';
+  ID_DAERAH_ = kode ? String(ssId || '') : '';
+  SS_ = null;
+  MEMO_ = {};
+}
+function kembaliPusat_() { if (KODE_DAERAH_ || ID_DAERAH_) aturTenant_('', ''); }
+
+/* ---------- PENGAMAN PEMISAHAN DATA PUSAT ↔ DAERAH ---------- */
+/** Penanda tersembunyi di setiap spreadsheet data daerah: nilainya kode daerah pemiliknya. Pusat TIDAK PERNAH punya penanda ini. */
+const PENANDA_DAERAH = 'BARDANG_DAERAH';
+
+/**
+ * Dipanggil setiap kali spreadsheet data dibuka (ss_), sebelum data apa pun dibaca atau ditulis:
+ *  - panggilan pusat hanya boleh membuka spreadsheet pusat (tanpa penanda daerah);
+ *  - panggilan daerah hanya boleh membuka spreadsheet yang penandanya = kode daerah itu, dan tidak pernah spreadsheet pusat.
+ * Bila tidak cocok, panggilan dihentikan sebelum ada data yang tersentuh.
+ */
+function jagaPemisahan_(ss) {
+  let penanda = '';
+  ss.getDeveloperMetadata().forEach(function (m) { if (m.getKey() === PENANDA_DAERAH && !penanda) penanda = String(m.getValue() || ''); });
+  if (KODE_DAERAH_) {
+    if (ss.getId() === SPREADSHEET_ID) pelanggaran_('data daerah ' + KODE_DAERAH_ + ' diarahkan ke spreadsheet PUSAT');
+    if (!penanda) {
+      // Daerah yang dibuat sebelum pengaman ini: penanda dipasang sekali di spreadsheet miliknya
+      ss.addDeveloperMetadata(PENANDA_DAERAH, KODE_DAERAH_, SpreadsheetApp.DeveloperMetadataVisibility.PROJECT);
+    } else if (penanda !== KODE_DAERAH_) {
+      pelanggaran_('data daerah ' + KODE_DAERAH_ + ' diarahkan ke spreadsheet milik daerah ' + penanda);
+    }
+  } else if (penanda) {
+    pelanggaran_('panggilan pusat diarahkan ke spreadsheet milik daerah ' + penanda);
+  }
+}
+
+/** Hentikan panggilan dan catat di log eksekusi (Apps Script → Executions). Tidak menulis ke sheet mana pun. */
+function pelanggaran_(teks) {
+  console.error('PENGAMAN BARDANG: ' + teks);
+  SS_ = null;
+  MEMO_ = {};
+  throw new Error('Pengaman data BARDANG menghentikan proses ini (' + teks + '). Tidak ada data yang diubah. Hubungi Admin BARDANG pusat.');
+}
+/** true hanya di proyek BARDANG pusat (bukan salinan daerah buatan "Buat salinan"), apa pun daerah yang sedang dibuka. */
+function pusatInduk_() {
+  const simpan = ID_DAERAH_;
+  ID_DAERAH_ = '';
+  try { return idSs_() === SPREADSHEET_ID; } finally { ID_DAERAH_ = simpan; }
+}
+/** Link aplikasi; untuk daerah ditambah ?d=<kode> agar halaman tanpa login (formulir, serah terima) membuka gudang yang benar. */
+function urlAplikasi_() {
+  let u = '';
+  try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; }
+  return u && KODE_DAERAH_ ? u + '?d=' + encodeURIComponent(KODE_DAERAH_) : u;
+}
+/** Link formulir tanpa login: Google Form pusat (bila sudah dibuat), selain itu Formulir BARDANG (Formulir.gs). */
+function linkFormPublikSemua_() {
+  let links = [];
+  if (!KODE_DAERAH_ && typeof linkFormPublik_ === 'function') { try { links = linkFormPublik_() || []; } catch (e) { links = []; } }
+  if (!links.length && typeof linkFormulirWeb_ === 'function') links = linkFormulirWeb_();
+  return links;
+}
+
 function idSs_() {
+  if (ID_DAERAH_) return ID_DAERAH_;
   if (ID_SS_) return ID_SS_;
   let id = SPREADSHEET_ID;
   try {
@@ -1118,6 +1264,7 @@ function ss_() {
     if (id.indexOf('ISI_') === 0) throw new Error('SPREADSHEET_ID belum diisi di Code.gs.');
     const ss = SpreadsheetApp.openById(id);
     jagaSkripResmi_(ss);
+    jagaPemisahan_(ss);
     SS_ = ss;
   }
   return SS_;
@@ -1633,13 +1780,13 @@ function deleteRecord_(user, mod, id) {
 
 /** Perbarui daftar pilihan barang keluar di Google Form (bila FormGoogle.gs terpasang). Gagal = diabaikan. */
 function formSync_() {
-  if (typeof perbaruiPilihanForm_ !== 'function') return;
+  if (typeof perbaruiPilihanForm_ !== 'function' || daerahAktif_()) return; // daerah tidak memakai Google Form pusat
   try { invalidate_(); perbaruiPilihanForm_(); } catch (e) { /* form belum dibuat / belum diberi izin */ }
 }
 
 /** Perbarui daftar pilihan barang di Google Form persediaan (bila FormPersediaan.gs terpasang). Gagal = diabaikan. */
 function formSyncPersediaan_() {
-  if (typeof perbaruiPilihanPersediaan_ !== 'function') return;
+  if (typeof perbaruiPilihanPersediaan_ !== 'function' || daerahAktif_()) return; // daerah tidak memakai Google Form pusat
   try { invalidate_(); perbaruiPilihanPersediaan_(); } catch (e) { /* form belum dibuat / belum diberi izin */ }
 }
 
@@ -2507,7 +2654,7 @@ function setSetting_(key, value) {
 function saveSettings_(user, s) {
   const lama = getSettings_();
   // Format nomor & domain email terkunci: perubahan ditolak (nilai yang sama boleh dikirim ulang)
-  if (!formatTerbuka_()) {
+  if (!formatTerbuka_() && !daerahAktif_()) {
     const diubah = FORMAT_TERKUNCI.filter(function (k) {
       if (k === 'DOMAIN_EMAIL') return false; // selalu DOMAIN_KANTOR, isian diabaikan
       return Object.prototype.hasOwnProperty.call(s, k) && String(s[k]).trim() !== String(lama[k]).trim();
@@ -2516,6 +2663,33 @@ function saveSettings_(user, s) {
       throw new Error('Pengaturan ' + diubah.join(', ') + ' dikunci agar nomor BAST & aturan email tidak pernah berubah. ' +
         'Bila memang harus diubah, pemilik skrip menjalankan bukaKunciFormat() dari editor Apps Script.');
     }
+  }
+  // BARDANG daerah yang dikelola pusat: file Drive (template, folder, suara adzan) dan Telegram diatur pusat,
+  // email admin wajib diisi agar pemberitahuan daerah tidak terkirim ke akun pusat.
+  if (daerahAktif_()) {
+    const punya = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
+    const dikunci = KUNCI_DAERAH.filter(function (k) { return punya(k) && String(s[k]).trim() !== String(lama[k] || '').trim(); });
+    if (dikunci.length) throw new Error('Pengaturan ' + dikunci.join(', ') + ' untuk BARDANG daerah diatur oleh pusat. Hubungi Admin BARDANG pusat bila perlu diubah.');
+    if (s._waTokenBaru || s._waTokenHapus) throw new Error('Notifikasi Telegram hanya tersedia di BARDANG pusat. Notifikasi daerah dikirim lewat email.');
+    TEMPLATE_KEYS.forEach(function (k) {
+      if (!punya(k) || idDrive_(s[k]) === idDrive_(lama[k])) return;
+      if (typeof templateBolehDaerah_ !== 'function' || !templateBolehDaerah_(k, s[k])) {
+        throw new Error('Template dokumen daerah hanya boleh template pusat atau salinan di folder daerah. Pakai tombol "Buat salinan untuk diubah" di bagian Dokumen daerah.');
+      }
+    });
+    if (punya('EMAIL_ADMIN')) {
+      const em = String(s.EMAIL_ADMIN || '').split(/[,;\s]+/).filter(String);
+      if (!em.length || em.some(function (e) { return !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e); })) {
+        throw new Error('Email notifikasi admin wajib diisi dengan email yang benar untuk BARDANG daerah.');
+      }
+    }
+  }
+  // Kode / format nomor dokumen: bentuk benar, keempat jenis saling berbeda, dan tidak menabrak nomor yang sudah ada
+  const KODE_NOMOR = ['BAST_PREFIX', 'KODE_NP_MASUK', 'KODE_NP_KELUAR', 'NO_KELUAR_FORMAT', 'NO_MASUK_FORMAT'];
+  if (KODE_NOMOR.some(function (k) { return Object.prototype.hasOwnProperty.call(s, k) && String(s[k]).trim() !== String(lama[k]).trim(); })) {
+    KODE_NOMOR.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(s, k)) s[k] = String(s[k]).trim(); });
+    ['KODE_NP_MASUK', 'KODE_NP_KELUAR'].forEach(function (k) { if (s[k] != null) s[k] = String(s[k]).toUpperCase(); });
+    cekFormatNomor_(Object.assign({}, lama, s), lama);
   }
   // Isian dengan aturan khusus
   if (Object.prototype.hasOwnProperty.call(s, 'SERAH_BATAS_HARI')) {
@@ -2551,6 +2725,7 @@ function saveSettings_(user, s) {
     if (!Object.prototype.hasOwnProperty.call(s, k)) return;
     if (k === 'DOMAIN_EMAIL') {
       if (bardangPusat_()) return; // pusat: domain tetap baznas.go.id (DOMAIN_KANTOR)
+      if (daerahAktif_()) return;  // daerah dikelola pusat: semua email boleh (bebas)
       const daftar = daftarEmailDaerah_(s[k]);
       if (!daftar.length) throw new Error('Isi minimal satu domain atau email yang boleh mengisi Google Form, mis. gmail.com atau petugas@gmail.com.');
       setSetting_(k, daftar.join(', ').slice(0, 1000));
@@ -2569,6 +2744,56 @@ function saveSettings_(user, s) {
   }
   log_(user, 'UBAH', 'pengaturan', s._waTokenBaru ? 'token Telegram diganti' : (s._waTokenHapus ? 'token Telegram dihapus' : ''));
   return getSettings_();
+}
+
+/**
+ * Pemeriksa kode/format nomor dokumen (dipakai saat Pengaturan disimpan).
+ *  - Barang masuk/keluar: <awalan>/{no}/<KODE>/{bulan}/{tahun} (KODE boleh tidak ada), agar barcode serah terima tetap terbaca.
+ *  - Non-persediaan: <BAST_PREFIX>/{no}/<KODE_NP>/{bulan}/{tahun}.
+ *  - Keempat jenis nomor harus saling berbeda: nomor satu jenis tidak boleh bisa terbaca sebagai nomor jenis lain.
+ *  - Format baru tidak boleh cocok dengan nomor yang SUDAH dipakai jenis lain.
+ *  - Kode BAST keluar non-persediaan tidak boleh diubah bila sudah ada nomornya (nomor itu disusun ulang otomatis
+ *    sehingga nomor yang sudah tercetak akan berubah).
+ */
+function cekFormatNomor_(baru, lama) {
+  const RE_FMT = /^[A-Za-z0-9.-]+(\/[A-Za-z0-9.-]+)*\/\{no\}(\/[A-Z][A-Z0-9-]*)?\/\{bulan\}\/\{tahun\}$/;
+  [['NO_MASUK_FORMAT', 'Format No. BAST/FPB barang masuk'], ['NO_KELUAR_FORMAT', 'Format No. BAST/FPB barang keluar']].forEach(function (x) {
+    if (!RE_FMT.test(baru[x[0]])) throw new Error(x[1] + ' harus berbentuk AWALAN/{no}/KODE/{bulan}/{tahun}, mis. BA-DURT/{no}/BM/{bulan}/{tahun}. KODE huruf besar.');
+  });
+  if (!/^[A-Za-z0-9.-]+(\/[A-Za-z0-9.-]+)*$/.test(baru.BAST_PREFIX)) throw new Error('Awalan nomor BAST non-persediaan hanya huruf, angka, titik, strip, dan garis miring (mis. BA-DURT).');
+  ['KODE_NP_MASUK', 'KODE_NP_KELUAR'].forEach(function (k) {
+    if (!/^[A-Z][A-Z0-9-]{0,9}$/.test(baru[k])) throw new Error(k + ' harus huruf besar/angka (1–10 karakter), mis. NPM / NPK.');
+  });
+  const jenis = [
+    { nama: 'barang masuk', fmt: baru.NO_MASUK_FORMAT, ambil: function () { return readAll_('masuk').map(function (r) { return r.noBast; }); } },
+    { nama: 'barang keluar', fmt: baru.NO_KELUAR_FORMAT, ambil: function () { return readAll_('keluar').map(function (r) { return r.noFpb; }); } },
+    { nama: 'non-persediaan masuk', fmt: baru.BAST_PREFIX + '/{no}/' + baru.KODE_NP_MASUK + '/{bulan}/{tahun}', ambil: function () { return readAll_('titipan').map(function (r) { return r.noBast; }); } },
+    { nama: 'non-persediaan keluar', fmt: baru.BAST_PREFIX + '/{no}/' + baru.KODE_NP_KELUAR + '/{bulan}/{tahun}', ambil: function () { return readAll_('titipan').map(function (r) { return r.noBastKeluar; }); } }
+  ];
+  const contoh = function (fmt) { return fmt.replace('{no}', '001').replace('{bulan}', 'XII').replace('{tahun}', '2026'); };
+  jenis.forEach(function (a, i) {
+    jenis.forEach(function (b, j) {
+      if (i === j) return;
+      if (nomorPola_(a.fmt).re.test(contoh(b.fmt))) {
+        throw new Error('Nomor ' + a.nama + ' dan ' + b.nama + ' akan sama bentuknya (' + contoh(b.fmt) + '). Beri kode yang berbeda, mis. BM / BK / NPM / NPK.');
+      }
+    });
+  });
+  // Format baru tidak boleh membaca nomor lama milik jenis lain sebagai miliknya
+  jenis.forEach(function (a, i) {
+    const pola = nomorPola_(a.fmt).re;
+    jenis.forEach(function (b, j) {
+      if (i === j) return;
+      const tabrak = b.ambil().filter(function (n) { return n && pola.test(String(n).trim()); })[0];
+      if (tabrak) throw new Error('Format nomor ' + a.nama + ' cocok dengan nomor ' + b.nama + ' yang sudah ada (' + tabrak + '). Pilih kode lain.');
+    });
+  });
+  if (lama && (baru.BAST_PREFIX !== lama.BAST_PREFIX || baru.KODE_NP_KELUAR !== String(lama.KODE_NP_KELUAR || '').toUpperCase())) {
+    if (readAll_('titipan').some(function (r) { return r.noBastKeluar; })) {
+      throw new Error('Awalan BAST non-persediaan / kode BAST keluar non-persediaan tidak bisa diubah karena sudah ada No. BAST Keluar non-persediaan ' +
+        '(nomor itu disusun ulang otomatis, sehingga nomor yang sudah tercetak akan ikut berubah).');
+    }
+  }
 }
 
 function publicSchema_() {
