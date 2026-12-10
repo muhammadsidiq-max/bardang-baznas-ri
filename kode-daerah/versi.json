@@ -1,13 +1,61 @@
 {
-  "versi": "2026.12.05",
-  "tanggal": "5 Desember 2026",
+  "versi": "2026.12.10",
+  "tanggal": "10 Desember 2026",
   "catatan": [
-    "Pengambilan URGENT di Kasir (Admin): wajib screenshot ACC Direktur, BAST bertanda tangan boleh diunggah menyusul.",
-    "Daftar urgent yang belum lengkap di Scan Barcode - Serah terima, dan pengingat di dashboard.",
-    "Label barcode dan BAST menampilkan sumber barang: Penyedia, Muzaki, Donatur, atau Titipan + nama PIC penitip.",
-    "Asal Barang bertambah: Pengumpulan (Donatur) dan Titipan (Penitip)."
+    "Formulir BARDANG tanpa Google Form: isian langsung tercatat otomatis (tanpa persetujuan Admin), PDF dikirim ke email pengisi",
+    "Menu Isian Formulir: riwayat isian, link formulir siap salin, atur pertanyaan & pilihan sendiri, pertanyaan tambahan",
+    "Antrian otomatis setiap 10 menit untuk isian yang tertunda karena server sibuk dan email PDF yang gagal",
+    "Admin daerah bisa mengubah kode nomor BAST (masuk, keluar, non-persediaan) dengan pemeriksaan agar tidak bertabrakan",
+    "Admin daerah bisa membuat salinan template BAST & Surat Perintah untuk disesuaikan",
+    "Daerah baru langsung mendapat spreadsheet & folder Drive sendiri yang dibagikan ke email admin daerah",
+    "Daerah: formulir bisa diisi dengan email apa pun (Gmail, dll.). Di Pengaturan → Email/domain, isi * untuk membolehkan semua email",
+    "Pengaman data: PIN serah terima per gudang, pemeriksaan pemisahan data, anti kiriman ganda",
+    "Setelah mengganti file, jalankan cekDaerah sekali dari editor untuk memasang trigger antrian formulir"
   ],
   "file": [
-    "Code.gs", "QC.gs", "Dokumen.gs", "FormPersediaan.gs", "Javascript.html", "Style.html"
+    {
+      "nama": "Code.gs",
+      "baru": false
+    },
+    {
+      "nama": "Index.html",
+      "baru": false
+    },
+    {
+      "nama": "Javascript.html",
+      "baru": false
+    },
+    {
+      "nama": "Tambahan.html",
+      "baru": true
+    },
+    {
+      "nama": "Formulir.gs",
+      "baru": true
+    },
+    {
+      "nama": "DaerahPusat.gs",
+      "baru": true
+    },
+    {
+      "nama": "FormPersediaan.gs",
+      "baru": false
+    },
+    {
+      "nama": "FormGoogle.gs",
+      "baru": false
+    },
+    {
+      "nama": "FormProses.gs",
+      "baru": false
+    },
+    {
+      "nama": "SerahTerima.gs",
+      "baru": false
+    },
+    {
+      "nama": "QC.gs",
+      "baru": false
+    }
   ]
 }

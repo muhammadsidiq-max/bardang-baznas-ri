@@ -89,6 +89,8 @@ function frMulai_() {
  */
 function domainEmail_() {
   const kantor = typeof DOMAIN_KANTOR !== 'undefined' ? DOMAIN_KANTOR : 'baznas.go.id';
+  // BARDANG daerah yang dikelola pusat: email BEBAS (Gmail atau email apa pun). Pusat tetap hanya @baznas.go.id.
+  if (typeof daerahAktif_ === 'function' && daerahAktif_()) return ['*'];
   if (typeof bardangPusat_ !== 'function' || bardangPusat_()) return [kantor];
   const daftar = daftarEmailDaerah_(getSettings_().DOMAIN_EMAIL);
   return daftar.length ? daftar : [kantor];
@@ -96,6 +98,7 @@ function domainEmail_() {
 
 /** Pecah isian DOMAIN_EMAIL daerah: "a.go.id, orang@gmail.com" → ['a.go.id', 'orang@gmail.com']. */
 function daftarEmailDaerah_(v) {
+  if (/(^|[\s,;])(\*|semua)([\s,;]|$)/i.test(String(v || ''))) return ['*']; // * / semua = semua email boleh
   return String(v || '').split(/[,;\s]+/).map(function (x) { return x.trim().toLowerCase().replace(/^@/, ''); })
     .filter(function (x) { return /^([a-z0-9._%+'-]+@)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(x); })
     .filter(function (x, i, a) { return a.indexOf(x) === i; });
@@ -107,6 +110,7 @@ function emailDiizinkan_(email) {
   if (!/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e)) return false;
   const host = e.split('@')[1];
   return domainEmail_().some(function (d) {
+    if (d === '*') return true; // semua email boleh (daerah)
     if (d.indexOf('@') >= 0) return e === d; // alamat email tertentu
     return host === d || host.slice(-(d.length + 1)) === '.' + d;
   });
@@ -222,7 +226,7 @@ function kirimPenolakan_(kind, email, msg) {
 /** Kirim pemberitahuan ke admin (Pengaturan → Email notifikasi admin; kosong = pemilik skrip). */
 function notifAdmin_(judul, isi) {
   try {
-    const to = String(getSettings_().EMAIL_ADMIN || '').trim() || Session.getEffectiveUser().getEmail();
+    const to = String(getSettings_().EMAIL_ADMIN || '').trim() || (typeof daerahAktif_ === 'function' && daerahAktif_() ? '' : Session.getEffectiveUser().getEmail());
     if (to) {
       MailApp.sendEmail(to, '[Gudang ' + (getSettings_().INSTANSI || APP_NAME) + '] ' + judul,
         isi + '\n\nLihat rincian di sheet FORM_RESPONS dan LOG.');
@@ -326,6 +330,7 @@ function teksAksesForm_() {
 
 /** "@baznas.go.id / petugas@gmail.com" — untuk pesan ke pengguna. */
 function teksDaftarEmail_() {
+  if (domainEmail_().indexOf('*') >= 0) return 'semua email';
   return domainEmail_().map(function (x) { return x.indexOf('@') >= 0 ? x : '@' + x; }).join(' / ');
 }
 

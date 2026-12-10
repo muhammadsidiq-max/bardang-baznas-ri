@@ -454,7 +454,7 @@ function kabarLabelBaru_(kodes) {
     if (!items.length) return;
     const st = getSettings_();
     const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-    const to = String(st.EMAIL_ADMIN || '').trim() || Session.getEffectiveUser().getEmail();
+    const to = String(st.EMAIL_ADMIN || '').trim() || (typeof daerahAktif_ === 'function' && daerahAktif_() ? '' : Session.getEffectiveUser().getEmail());
     const url = ScriptApp.getService().getUrl() || '';
     const opsi = {
       to: to, name: 'Gudang ' + (st.INSTANSI || APP_NAME),
@@ -554,7 +554,7 @@ function masukBanyak_(user, p) {
 function qcPenerima_() {
   const st = getSettings_();
   const out = [];
-  const admin = String(st.EMAIL_ADMIN || '').trim() || Session.getEffectiveUser().getEmail();
+  const admin = String(st.EMAIL_ADMIN || '').trim() || (typeof daerahAktif_ === 'function' && daerahAktif_() ? '' : Session.getEffectiveUser().getEmail());
   String(admin || '').split(/[,;\s]+/).forEach(function (e) { if (e) out.push(e.toLowerCase()); });
   String(st.QC_EMAIL_INFO || '').split(/[,;\s]+/).forEach(function (e) {
     e = e.trim().toLowerCase();
@@ -683,7 +683,9 @@ function pinSerah_(mod, nomor) {
   const props = PropertiesService.getScriptProperties();
   let rahasia = props.getProperty(SERAH_RAHASIA);
   if (!rahasia) { rahasia = Utilities.getUuid() + Utilities.getUuid(); props.setProperty(SERAH_RAHASIA, rahasia); }
-  const b = Utilities.computeHmacSha256Signature(Utilities.newBlob(mod + '|' + String(nomor || '').trim()).getBytes(), Utilities.newBlob(rahasia).getBytes());
+  // BARDANG daerah: kode daerah ikut dihitung, jadi PIN dokumen daerah tidak pernah berlaku di pusat / daerah lain
+  const tenant = typeof daerahAktif_ === 'function' && daerahAktif_() ? daerahAktif_() + '|' : '';
+  const b = Utilities.computeHmacSha256Signature(Utilities.newBlob(tenant + mod + '|' + String(nomor || '').trim()).getBytes(), Utilities.newBlob(rahasia).getBytes());
   let n = 0;
   for (let i = 0; i < 4; i++) n = n * 256 + ((b[i] + 256) % 256);
   return String(n % 1000000).padStart(6, '0');
@@ -746,7 +748,7 @@ function ringkasSerah_(g, adminLihat) {
 /** Batasi percobaan PIN: 6 kali salah per dokumen = dikunci 15 menit. */
 function cekPinSerah_(g, pin) {
   const cache = CacheService.getScriptCache();
-  const key = 'pinsalah_' + g.mod + '_' + kodeSerah_(g.nomor, g.mod);
+  const key = 'pinsalah_' + (typeof daerahAktif_ === 'function' ? daerahAktif_() : '') + '_' + g.mod + '_' + kodeSerah_(g.nomor, g.mod);
   const salah = Number(cache.get(key) || 0);
   if (salah >= 6) throw new Error('Terlalu banyak PIN salah. Coba lagi 15 menit lagi, atau hubungi admin gudang.');
   if (String(pin || '').replace(/\D/g, '') !== pinSerah_(g.mod, g.nomor)) {

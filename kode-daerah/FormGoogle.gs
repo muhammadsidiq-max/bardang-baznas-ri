@@ -186,6 +186,11 @@ function labelBarang_(r) {
     ' (' + (r.jumlah || 0) + ' ' + (r.satuan || '') + ') #' + r.id.slice(0, 8);
 }
 
+/** Pilihan "Barang yang Dikeluarkan": barang non-persediaan yang masih Di Gudang (Google Form & Formulir BARDANG). */
+function gfDaftarPilihan_() {
+  return readAll_('titipan').filter(function (r) { return r.status === 'Di Gudang'; }).map(labelBarang_);
+}
+
 /** Perbarui daftar "Barang yang Dikeluarkan" dengan barang yang masih Di Gudang. */
 function perbaruiPilihanForm_() {
   const props = PropertiesService.getScriptProperties();
@@ -193,7 +198,7 @@ function perbaruiPilihanForm_() {
   if (!id || !pilih) return;
   const item = FormApp.openById(id).getItemById(Number(pilih));
   if (!item) return;
-  const labels = readAll_('titipan').filter(function (r) { return r.status === 'Di Gudang'; }).map(labelBarang_);
+  const labels = gfDaftarPilihan_();
   item.asListItem().setChoiceValues(labels.length ? labels : [FORM_KOSONG]);
 }
 
@@ -214,6 +219,15 @@ function gfProses_(response, respId, email) {
     const key = map[ir.getItem().getId()];
     if (key) a[key] = String(ir.getResponse() == null ? '' : ir.getResponse()).trim();
   });
+  return gfProsesData_(a, respId, email);
+}
+
+/**
+ * Inti pencatatan isian barang non-persediaan (dipakai Google Form dan Formulir BARDANG / Formulir.gs).
+ * a = { key: nilai } sesuai kunci pertanyaan; pengguna = pencatat (bawaan Google Form).
+ */
+function gfProsesData_(a, respId, email, pengguna) {
+  const PENCATAT = pengguna || FORM_USER;
   invalidate_();
   const semua = readAll_('titipan');
 
@@ -239,7 +253,7 @@ function gfProses_(response, respId, email) {
     input.keterangan = [ex.keterangan, a._ketKeluar ? 'Keluar: ' + a._ketKeluar : ''].filter(String).join('\n');
     input.emailPengisiKeluar = email || '';
     input.formRespKeluar = respId;
-    saveRecord_(FORM_USER, 'titipan', input);
+    saveRecord_(PENCATAT, 'titipan', input);
     invalidate_();
     return { jenis: 'Non-Persediaan Keluar', nomor: readAll_('titipan').filter(function (r) { return r.id === ex.id; })[0].noBastKeluar };
   }
@@ -251,7 +265,7 @@ function gfProses_(response, respId, email) {
   input.noBast__tahun = String(input.tanggal || '').slice(0, 4); // No. BAST Masuk memakai tahun Tanggal Masuk
   input.emailPengisi = email || '';
   input.formResp = respId;
-  const res = saveRecord_(FORM_USER, 'titipan', input);
+  const res = saveRecord_(PENCATAT, 'titipan', input);
   invalidate_();
   return { jenis: 'Non-Persediaan Masuk', nomor: readAll_('titipan').filter(function (r) { return r.id === res.id; })[0].noBast };
 }

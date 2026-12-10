@@ -26,7 +26,11 @@
 /* ===================== NOTIFIKASI TELEGRAM (GRATIS) ===================== */
 const TG_API = 'https://api.telegram.org/bot';
 
-function tgToken_() { return PropertiesService.getScriptProperties().getProperty('TG_TOKEN') || ''; }
+function tgToken_() {
+  // Bot Telegram milik pusat: tidak dipakai untuk BARDANG daerah (notifikasi daerah lewat email admin daerah)
+  if (typeof daerahAktif_ === 'function' && daerahAktif_()) return '';
+  return PropertiesService.getScriptProperties().getProperty('TG_TOKEN') || '';
+}
 function tgSiap_() { return !!tgToken_() && !!PropertiesService.getScriptProperties().getProperty('TG_CHAT_ID'); }
 
 function notifAktif_() { return String(getSettings_().NOTIF_AKTIF || 'Ya').toLowerCase() === 'ya'; }
@@ -69,7 +73,7 @@ function kirimTelegram_(teks) {
 /** Email notifikasi ke admin (Pengaturan → Email notifikasi admin; kosong = pemilik skrip). */
 function emailAdmin_(judul, teks) {
   try {
-    const to = String(getSettings_().EMAIL_ADMIN || '').trim() || Session.getEffectiveUser().getEmail();
+    const to = String(getSettings_().EMAIL_ADMIN || '').trim() || (typeof daerahAktif_ === 'function' && daerahAktif_() ? '' : Session.getEffectiveUser().getEmail());
     if (!to) return { ok: false, pesan: 'email admin kosong' };
     MailApp.sendEmail(to, '[Gudang ' + (getSettings_().INSTANSI || APP_NAME) + '] ' + judul, teks);
     return { ok: true, pesan: 'email ke ' + to };
@@ -292,7 +296,7 @@ function bukaAksesResponden_(form) {
   const daftar = typeof domainEmail_ === 'function' ? domainEmail_() : [typeof DOMAIN_KANTOR !== 'undefined' ? DOMAIN_KANTOR : 'baznas.go.id'];
   // Email pribadi (Gmail dsb.) atau alamat satu per satu tidak bisa dibuka per domain → responden "siapa saja dengan link".
   // Server tetap hanya mencatat email yang ada di daftar.
-  const siapaSaja = daftar.some(function (d) { return d.indexOf('@') >= 0 || UMUM.indexOf(d) >= 0; });
+  const siapaSaja = daftar.some(function (d) { return d === '*' || d.indexOf('@') >= 0 || UMUM.indexOf(d) >= 0; });
   const domains = siapaSaja ? [] : daftar;
   const dom = domains.join(', @') || 'siapa saja dengan link';
   try {

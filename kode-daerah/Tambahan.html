@@ -1,0 +1,846 @@
+<style>
+/* ===================== ISIAN FORMULIR, DAERAH & FORMULIR BARDANG ===================== */
+.tb-wrap { max-width: 980px; }
+.tb-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.tb-tabs button { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-sm); padding: 7px 13px; font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tb-tabs button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+.tb-tabs button small { font-weight: 700; font-size: 11.5px; background: rgba(0,0,0,.08); border-radius: 999px; padding: 0 7px; }
+.tb-tabs button[aria-pressed="true"] small { background: rgba(255,255,255,.22); }
+.tb-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 14px; }
+.tb-panel > h3 { margin: 0 0 4px; font-size: 15px; }
+.tb-panel > p.muted { margin: 0 0 10px; font-size: 13px; }
+.tb-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-2); }
+.tb-link:first-of-type { border-top: 0; }
+.tb-link small { display: block; color: var(--muted); font-size: 12.5px; }
+.tb-link span.url { display: block; font-size: 13.5px; word-break: break-all; color: var(--ink); }
+.tb-link .actions { flex: none; }
+.tb-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tb-card.menunggu { border-left: 4px solid #C98A1B; }
+.tb-card.ditolak { border-left: 4px solid var(--red); }
+.tb-card.disetujui { border-left: 4px solid var(--green); }
+.tb-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.tb-top b { font-size: 14.5px; }
+.tb-meta { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.tb-ring { font-size: 13.5px; }
+.tb-pesan { font-size: 12.5px; border-radius: var(--radius-sm); padding: 6px 10px; background: var(--amber-bg); color: var(--amber); }
+.tb-pesan.bad { background: var(--red-bg); color: var(--red); }
+.tb-act { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.tb-rinci { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.tb-rinci td { padding: 6px 8px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.tb-rinci td:first-child { width: 40%; color: var(--muted); }
+.tb-rinci tr.sec td { background: var(--mint); color: var(--green-ink); font-weight: 700; }
+.tb-rinci td { white-space: pre-line; overflow-wrap: anywhere; }
+.tb-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.tb-daerah-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.tb-daerah-head .right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 760px) { .tb-grid3 { grid-template-columns: 1fr; } .tb-link { flex-direction: column; align-items: stretch; } }
+
+/* Formulir BARDANG (tanpa login) */
+.tb-fm-view { max-width: 820px; margin: 0 auto; width: 100%; }
+.tb-fm-head { background: var(--forest); color: #fff; border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 14px;
+  background-image: radial-gradient(circle at 100% 0%, rgba(244,196,48,.28), transparent 50%); }
+.tb-fm-head small { color: var(--yellow); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 11.5px; }
+.tb-fm-head h2 { margin: 4px 0 4px; font-size: 22px; }
+.tb-fm-head p { margin: 0; color: #D5E8DC; font-size: 13.5px; }
+.tb-fm { display: flex; flex-direction: column; gap: 14px; }
+.tb-fm .form-grid { gap: 12px 16px; }
+.tb-fm .field .hint { white-space: pre-line; }
+.tb-fm-sec { grid-column: 1 / -1; border-bottom: 1px solid var(--line-2); padding-bottom: 4px; margin-top: 8px; }
+.tb-fm-sec h3 { margin: 0; font-size: 14px; color: var(--green-ink); }
+.tb-fm-sec p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); white-space: pre-line; }
+.tb-fm-blok { grid-column: 1 / -1; border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; background: #FCFDFB; }
+.tb-fm-blok .tb-fm-sec { display: flex; justify-content: space-between; align-items: center; margin-top: 0; }
+.tb-fm-email { background: var(--mint); color: var(--green-ink); border-radius: var(--radius); padding: 10px 12px; font-size: 13.5px; }
+.tb-fm-ok { text-align: center; padding: 28px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.tb-fm-ok .ok-ic { width: 64px; height: 64px; border-radius: 50%; background: var(--mint); color: var(--green-ink); display: grid; place-items: center; }
+.tb-fm-ok .ok-ic.wait { background: var(--amber-bg); color: var(--amber); }
+.tb-fm-ok .ok-ic svg { width: 30px; height: 30px; }
+.tb-fm-ok b.big { font-size: 20px; }
+.tb-fm-ok .actions { justify-content: center; margin-top: 8px; }
+.tb-req { color: var(--red); }
+@media (max-width: 900px) { .tb-fm-blok { grid-template-columns: 1fr; } }
+
+/* Akses daerah, atur formulir, dokumen daerah */
+.tb-akses { margin-top: 10px; background: var(--paper); border-radius: var(--radius); padding: 10px 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
+.tb-akses small { display: block; color: var(--muted); font-size: 12px; }
+.tb-akses b { font-size: 14px; overflow-wrap: anywhere; }
+.tb-akses .pw { font-family: 'Courier New', monospace; letter-spacing: 1px; }
+.tb-akses .pw-ok { font-size: 12.5px; color: var(--green-ink); font-weight: 600; }
+.tb-akses .mini { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.tb-akses .mini button { border: 1px solid var(--line); background: #fff; border-radius: 6px; font-size: 11.5px; padding: 1px 7px; cursor: pointer; font-weight: 600; }
+.tb-aq { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.tb-aq.sembunyi { opacity: .55; background: var(--paper); }
+.tb-aq-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+.tb-aq-top input[type=text] { font-weight: 600; }
+.tb-aq .tb-inti { font-size: 11px; font-weight: 700; color: var(--green-ink); background: var(--mint); border-radius: 999px; padding: 1px 8px; }
+.tb-aq details summary { cursor: pointer; font-size: 12.5px; color: var(--green-ink); font-weight: 600; }
+.tb-aq textarea { min-height: 90px; }
+.tb-aq .check { font-size: 13px; white-space: nowrap; }
+.tb-dok { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.tb-dok:first-of-type { border-top: 0; }
+@media (max-width: 760px) { .tb-akses { grid-template-columns: 1fr; } .tb-aq-top { grid-template-columns: 1fr; } }
+
+/* Tombol cepat di kanan bawah (Admin): Daerah & Isian Formulir */
+.tb-pintas { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.tb-pintas button { border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 3px; box-shadow: 0 6px 18px rgba(14,77,54,.18); }
+.tb-pintas .tb-p-daerah { background: #fff; color: var(--green-ink); }
+.tb-pintas .tb-p-isian { background: var(--forest); border-color: var(--forest); color: #fff; }
+.tb-pintas button:hover { filter: brightness(1.06); }
+.tb-pintas button small { margin-left: 6px; background: var(--yellow); color: var(--forest); border-radius: 999px; padding: 0 7px; font-size: 11.5px; text-decoration: none; display: inline-block; }
+#toast-root { bottom: 120px; }
+@media (max-width: 600px) { .tb-pintas { right: 12px; bottom: 12px; } .tb-pintas button { padding: 8px 12px; font-size: 13px; } }
+@media print { .tb-pintas { display: none !important; } }
+</style>
+<script>
+/*
+ *  Developed by Muhamad Akbar Sidiq NIA: 15110060 | November 2026
+ *  Keterangan pengembang ini wajib dipertahankan. Bila diubah atau dihapus,
+ *  aplikasi berhenti berjalan (lihat APP_CREDIT di Code.gs).
+ *
+ *  Menu Isian Formulir (Admin), menu Daerah (Admin pusat), dan halaman Formulir BARDANG tanpa login.
+ *  Dipasang dari init() di Javascript.html lewat mulaiTambahan().
+ */
+'use strict';
+const TB = { siap: false, param: (function () { try { return window.__PARAM || {}; } catch (e) { return {}; } })(), isianFilter: null };
+
+/** Pasang menu & sambungan. Mengembalikan true bila halaman Formulir BARDANG yang ditampilkan. */
+function mulaiTambahan() {
+  if (!TB.siap) {
+    TB.siap = true;
+    ICONS.globe = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3C9.5 5.7 8.2 8.7 8.2 12s1.3 6.3 3.8 9';
+    ICONS.inbox = 'M3 13l3-8h12l3 8v6H3zM3 13h5l1.5 2.5h5L16 13h5';
+    ICONS.copy = 'M9 9h11v11H9zM5 15H4V4h11v1';
+    ICONS.link = 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1';
+    CALL_BACA.push('isianList', 'daerahList', 'formulirInfo', 'formulirAturInfo', 'templateInfo');
+    CALL_LAMA.push('formulirKirim', 'isianSetujui', 'isianKirimUlang', 'daerahBuat', 'daerahResetAdmin', 'daerahPdf', 'templateSalin');
+    VIEWS.isian = renderIsian;
+    VIEWS.daerah = renderDaerah;
+    // Pengaturan: Admin daerah mendapat bagian "Dokumen daerah" (salinan template BAST & Surat Perintah)
+    const settingsAsli = VIEWS.settings;
+    VIEWS.settings = async function (v, view) {
+      await settingsAsli(v, view);
+      if (S.user && S.user.daerah && S.user.role === 'Admin' && v.isConnected) {
+        // Daerah: email pengisi formulir bebas (Gmail dll.), kolom ini hanya keterangan
+        const dom = document.getElementById('s-DOMAIN_EMAIL');
+        if (dom) {
+          dom.value = 'Semua email (bebas — Gmail atau email apa pun)'; dom.readOnly = true;
+          const f = dom.closest('.field');
+          f.querySelectorAll('.hint').forEach(x => x.remove());
+          f.appendChild(h('div', { class: 'hint good' }, 'BARDANG daerah: formulir bisa diisi dengan email apa pun. PDF dikirim ke email yang diisi pengisi.'));
+        }
+        v.appendChild(panelDokumenDaerah());
+      }
+    };
+    // Link BARDANG daerah (?d=kode): semua panggilan tanpa login membuka data daerah itu
+    if (TB.param.d) {
+      const callAsli = call;
+      call = function (action, payload) { return callAsli(action, Object.assign({}, payload || {}, { __d: TB.param.d })); };
+    }
+    // Tombol cepat hilang saat kembali ke halaman depan / login
+    ['renderPublic', 'renderLogin'].forEach(nama => {
+      const asli = window[nama];
+      if (typeof asli === 'function') window[nama] = function () { hapusPintas(); return asli.apply(this, arguments); };
+    });
+    const shellAsli = renderShell;
+    renderShell = function () {
+      aturNavTambahan();
+      const r = shellAsli.apply(this, arguments);
+      tombolPintas();
+      // Masih memakai password sementara dari pusat → minta ganti password (sekali per buka aplikasi)
+      if (S.user && S.user.wajibGantiPassword && !TB.mintaGanti) {
+        TB.mintaGanti = true;
+        setTimeout(() => { openChangePassword(); toast('Anda masih memakai password sementara dari pusat. Silakan buat password baru.'); }, 500);
+      }
+      return r;
+    };
+  }
+  if (TB.param.formulir) { renderFormulir(TB.param.formulir); return true; }
+  return false;
+}
+
+/** Menu Isian Formulir (Admin) dan Daerah (hanya Admin BARDANG pusat). */
+function aturNavTambahan() {
+  const posisi = id => NAV.findIndex(n => n.id === id);
+  if (posisi('isian') < 0) {
+    const i = posisi('users');
+    NAV.splice(i >= 0 ? i : NAV.length, 0, { id: 'isian', label: 'Isian Formulir', icon: 'inbox', group: 'Administrasi', roles: ['Admin'] });
+  }
+  const boleh = !!(S.user && S.user.role === 'Admin' && S.user.pusat && !S.user.daerah);
+  const di = posisi('daerah');
+  if (boleh && di < 0) NAV.push({ id: 'daerah', label: 'Daerah', icon: 'globe', group: 'Administrasi', roles: ['Admin'] });
+  if (!boleh && di >= 0) NAV.splice(di, 1);
+}
+
+/** Tombol cepat kanan bawah: Daerah (Admin pusat) dan Isian Formulir (Admin), dengan jumlah isian menunggu. */
+function tombolPintas() {
+  const lama = document.getElementById('tb-pintas');
+  if (lama) lama.remove();
+  if (!S.user || S.user.role !== 'Admin') return;
+  const box = h('div', { class: 'tb-pintas no-print', id: 'tb-pintas' });
+  if (S.user.pusat && !S.user.daerah) box.appendChild(h('button', { type: 'button', class: 'tb-p-daerah', onclick: () => go('daerah') }, 'Daerah'));
+  const isian = h('button', { type: 'button', class: 'tb-p-isian', onclick: () => go('isian') }, 'Isian Formulir');
+  box.appendChild(isian);
+  document.body.appendChild(box);
+  // Jumlah isian yang masih menunggu (diproses ulang otomatis)
+  call('isianList').then(d => {
+    const n = (d.items || []).filter(x => x.status === 'Menunggu').length;
+    if (n && isian.isConnected) isian.appendChild(h('small', null, String(n)));
+  }).catch(() => { /* abaikan */ });
+}
+
+async function salinTeks(teks, pesan) {
+  try { await navigator.clipboard.writeText(teks); }
+  catch (e) {
+    const t = h('textarea', { style: 'position:fixed;left:-9999px' }); t.value = teks;
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e2) { /* abaikan */ }
+    t.remove();
+  }
+  toast(pesan || 'Link disalin.');
+}
+
+/** Baris link + tombol Salin & Buka. */
+function barisLink(judul, url) {
+  return h('div', { class: 'tb-link' },
+    h('div', { style: 'min-width:0' }, h('small', null, judul), h('span', { class: 'url' }, url || '—')),
+    url ? h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn small', onclick: () => salinTeks(url) }, 'Salin'),
+      h('a', { class: 'btn small ghost', href: url, target: '_blank', rel: 'noopener', title: 'Buka link' }, icon('link'))) : null);
+}
+
+/** '2026-12-09 12:28' → '9 Des 2026, 12.28' */
+function fmtWaktuTb(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?/);
+  if (!m) return s || '—';
+  return Number(m[3]) + ' ' + BLN[Number(m[2]) - 1] + ' ' + m[1] + (m[4] ? ', ' + m[4] + '.' + m[5] : '');
+}
+
+/* ===================== ISIAN FORMULIR (Admin) ===================== */
+const TB_STATUS = { Menunggu: ['warn', 'menunggu'], Disetujui: ['ok', 'disetujui'], Ditolak: ['bad', 'ditolak'] };
+
+async function renderIsian(v) {
+  const t = S.ticket;
+  const d = await call('isianList');
+  if (stale(t)) return;
+  clear(v);
+  const hit = { Menunggu: 0, Disetujui: 0, Ditolak: 0 };
+  d.items.forEach(x => { if (hit[x.status] != null) hit[x.status]++; });
+  if (!TB.isianFilter) TB.isianFilter = hit.Menunggu ? 'Menunggu' : 'Semua';
+  const wrap = h('div', { class: 'tb-wrap' });
+  v.appendChild(wrap);
+  wrap.appendChild(pageHead('Isian Formulir',
+    'Isian dari Formulir BARDANG (tanpa Google Form) disetujui OTOMATIS: langsung tercatat, No. BAST dibuat, dan PDF dikirim ke email pengisi. Menunggu = diproses ulang otomatis setiap 10 menit karena server sempat sibuk.',
+    [btn('Atur formulir', 'gear', () => aturFormulir('persediaan-masuk')), btn('Muat ulang', null, () => go('isian'))]));
+
+  const daftar = h('div');
+  const tabs = h('div', { class: 'tb-tabs', role: 'group', 'aria-label': 'Saring status' });
+  const gambar = () => {
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === TB.isianFilter)));
+    clear(daftar);
+    const rows = d.items.filter(x => TB.isianFilter === 'Semua' || x.status === TB.isianFilter);
+    if (!rows.length) { daftar.appendChild(h('div', { class: 'tb-panel muted' }, 'Tidak ada isian.')); return; }
+    rows.forEach(x => daftar.appendChild(kartuIsian(x)));
+  };
+  ['Menunggu', 'Disetujui', 'Ditolak', 'Semua'].forEach(f => {
+    const b = h('button', { type: 'button', onclick: () => { TB.isianFilter = f; gambar(); } }, f,
+      f !== 'Semua' ? h('small', null, String(hit[f])) : h('small', null, String(d.items.length)));
+    b.dataset.f = f;
+    tabs.appendChild(b);
+  });
+  wrap.appendChild(tabs);
+  wrap.appendChild(h('div', { class: 'tb-panel' },
+    h('h3', null, 'Link formulir (kirim ke pengisi)'),
+    h('p', { class: 'muted' }, 'Bila pengisi tidak bisa membuka Google Form, kirim link ini. Isiannya langsung tercatat di data gudang dan tampil di riwayat ini (hanya Admin yang melihat).'),
+    d.links.length ? d.links.map(l => barisLink(l.grup + ' · ' + l.judul, l.url))
+      : h('div', { class: 'hint warn' }, 'Link belum tersedia: aplikasi belum di-deploy sebagai Web app.')));
+  wrap.appendChild(daftar);
+  gambar();
+}
+
+function kartuIsian(x) {
+  const st = TB_STATUS[x.status] || ['neutral', ''];
+  const aksi = h('div', { class: 'tb-act' });
+  aksi.appendChild(btn('Lihat isian', 'list', () => lihatIsian(x), 'small'));
+  if (x.status === 'Menunggu') {
+    aksi.appendChild(btn('Proses sekarang', 'check', () => setujuiIsian(x), 'small primary'));
+    aksi.appendChild(btn('Tolak', 'x', () => tolakIsian(x), 'small'));
+  } else if (x.status === 'Ditolak') {
+    aksi.appendChild(btn('Proses ulang', 'check', () => setujuiIsian(x), 'small'));
+  } else if (x.status === 'Disetujui') {
+    aksi.appendChild(btn('Kirim ulang PDF', 'mail', () => kirimUlangIsian(x), 'small'));
+  }
+  return h('div', { class: 'tb-card ' + st[1] },
+    h('div', { class: 'tb-top' },
+      h('div', null, h('b', null, x.judul), h('span', { class: 'muted', style: 'font-size:12.5px' }, x.grup ? '  ·  ' + x.grup : '')),
+      h('span', { class: 'badge ' + st[0] }, x.status || '—')),
+    h('div', { class: 'tb-meta' },
+      h('span', null, fmtWaktuTb(x.waktu)),
+      h('span', null, x.email || '—'),
+      h('span', { style: x.verif ? 'color:var(--green-ink)' : '' }, x.verif ? '✓ email akun Google' : 'email diketik pengisi')),
+    x.ringkasan ? h('div', { class: 'tb-ring' }, x.ringkasan) : null,
+    x.nomor ? h('div', { class: 'tb-meta' }, h('span', null, 'No. BAST: '), bastNoEl(x.nomor)) : null,
+    x.pesan ? h('div', { class: 'tb-pesan' + (x.status === 'Ditolak' ? ' bad' : '') }, (x.status === 'Ditolak' ? 'Alasan: ' : '') + x.pesan) : null,
+    x.statusEmail || x.oleh ? h('div', { class: 'tb-meta' },
+      x.statusEmail ? h('span', null, 'PDF: ' + x.statusEmail) : null,
+      x.oleh ? h('span', null, 'Diproses ' + (x.oleh === 'otomatis' ? 'otomatis' : 'oleh ' + x.oleh) + (x.pada ? ' · ' + fmtWaktuTb(x.pada) : '')) : null) : null,
+    aksi);
+}
+
+function lihatIsian(x) {
+  const rows = (x.rincian || []).map(r => r[2]
+    ? h('tr', { class: 'sec' }, h('td', { colspan: '2' }, r[0]))
+    : h('tr', null, h('td', null, r[0]), h('td', null, isUrl(r[1]) ? h('a', { href: r[1], target: '_blank', rel: 'noopener' }, 'Buka file') : r[1])));
+  openModal({ title: x.judul, sub: fmtWaktuTb(x.waktu) + ' · ' + (x.email || '—'), size: 'wide',
+    body: rows.length ? h('table', { class: 'tb-rinci' }, h('tbody', null, rows)) : h('p', { class: 'muted' }, 'Rincian tidak tersedia.'),
+    foot: [btn('Tutup', null, closeModal)] });
+}
+
+async function setujuiIsian(x) {
+  const ya = await confirmDlg(x.status === 'Ditolak' ? 'Proses ulang isian?' : 'Proses isian sekarang?',
+    'Isian ' + x.judul + ' dari ' + (x.email || '—') + ' dicatat ke data gudang (No. BAST dibuat otomatis), lalu PDF dikirim ke email pengisi. Proses ini bisa sampai 1 menit.', 'Proses');
+  if (!ya) return;
+  toast('Mencatat isian… mohon tunggu.');
+  try {
+    const r = await call('isianSetujui', { id: x.id });
+    toast('Isian tercatat' + (r.nomor ? ' — No. ' + r.nomor : '') + '.');
+    S.cache = {};
+    try { S.refs = await call('refs'); } catch (e) { /* tetap lanjut */ }
+  } catch (e) { toast(e.message, true); }
+  go('isian');
+}
+
+function tolakIsian(x) {
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const al = h('textarea', { id: 'tb-alasan', placeholder: 'Mis. Stok barang tidak cukup, silakan isi ulang dengan jumlah lebih kecil.' });
+  const ok = h('button', { type: 'submit', class: 'btn danger' }, 'Tolak isian');
+  openModal({ title: 'Tolak isian', sub: x.judul + ' · ' + (x.email || '—'), size: 'narrow',
+    body: [err, h('div', { class: 'field' }, h('label', { for: 'tb-alasan' }, 'Alasan penolakan'), al, h('div', { class: 'hint' }, 'Alasan dikirim ke email pengisi.'))],
+    foot: [h('button', { type: 'button', class: 'btn', onclick: closeModal }, 'Batal'), ok],
+    onSubmit: async () => {
+      if (!al.value.trim()) { err.textContent = 'Tulis alasan penolakan.'; err.classList.remove('hidden'); return; }
+      ok.disabled = true;
+      try { await call('isianTolak', { id: x.id, alasan: al.value }); closeModal(); toast('Isian ditolak.'); go('isian'); }
+      catch (e) { err.textContent = e.message; err.classList.remove('hidden'); ok.disabled = false; }
+    } });
+}
+
+function kirimUlangIsian(x) {
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const em = h('input', { id: 'tb-email', type: 'email' }); em.value = x.email || '';
+  const ok = h('button', { type: 'submit', class: 'btn primary' }, icon('mail'), 'Kirim PDF');
+  openModal({ title: 'Kirim ulang PDF', sub: x.judul + (x.nomor ? ' · ' + x.nomor : ''), size: 'narrow',
+    body: [err, h('div', { class: 'field' }, h('label', { for: 'tb-email' }, 'Email penerima'), em, h('div', { class: 'hint' }, 'Hanya email yang terdaftar di Pengaturan.'))],
+    foot: [h('button', { type: 'button', class: 'btn', onclick: closeModal }, 'Batal'), ok],
+    onSubmit: async () => {
+      ok.disabled = true; ok.lastChild.textContent = 'Mengirim…';
+      try { const r = await call('isianKirimUlang', { id: x.id, email: em.value.trim() }); closeModal(); toast('PDF ' + r.statusEmail); go('isian'); }
+      catch (e) { err.textContent = e.message; err.classList.remove('hidden'); ok.disabled = false; ok.lastChild.textContent = 'Kirim PDF'; }
+    } });
+}
+
+/* ===================== DAERAH (Admin pusat) ===================== */
+async function renderDaerah(v) {
+  const t = S.ticket;
+  const d = await call('daerahList');
+  if (stale(t)) return;
+  gambarDaerah(v, d);
+}
+
+function gambarDaerah(v, d) {
+  clear(v);
+  const wrap = h('div', { class: 'tb-wrap' });
+  v.appendChild(wrap);
+  wrap.appendChild(pageHead('Daerah',
+    'Setiap daerah punya data, akun, dan pengaturan sendiri. Kode dan format dokumen sama dengan pusat. Pusat tidak membuka isi data daerah.',
+    [btn('Muat ulang', null, () => go('daerah'))]));
+
+  // Formulir tambah daerah
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const inp = (id, ph, type) => { const el = h('input', { id: id, placeholder: ph, type: type || 'text', autocomplete: 'off', autocapitalize: 'none' }); return el; };
+  const kode = inp('dr-kode', 'mis. jabar'), nama = inp('dr-nama', 'BAZNAS Provinsi …'), un = inp('dr-un', 'mis. admin.jabar'),
+    pw = inp('dr-pw', 'min. 8, huruf dan angka', 'password'), em = inp('dr-em', 'mis. gudang@baznasjabar.go.id', 'email');
+  pw.setAttribute('autocomplete', 'new-password');
+  kode.addEventListener('input', () => { kode.value = kode.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); un.placeholder = 'mis. admin.' + (kode.value || 'jabar'); });
+  const buat = h('button', { type: 'submit', class: 'btn primary' }, 'Buat daerah');
+  const f = (id, label, el, hint) => h('div', { class: 'field' }, h('label', { for: id }, label), el, hint ? h('div', { class: 'hint' }, hint) : null);
+  wrap.appendChild(h('form', {
+    class: 'tb-panel', novalidate: true,
+    onsubmit: async e => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      if (!kode.value || !nama.value.trim() || !un.value.trim() || !pw.value || !em.value.trim()) {
+        err.textContent = 'Isi semua kolom: kode, nama instansi, username & password Admin daerah, dan email admin daerah.'; err.classList.remove('hidden'); return;
+      }
+      buat.disabled = true; buat.textContent = 'Membuat daerah… (±30–60 detik)';
+      try {
+        const r = await call('daerahBuat', { kode: kode.value, nama: nama.value, username: un.value, password: pw.value, email: em.value });
+        toast('BARDANG ' + nama.value.trim() + ' dibuat. Kirim link & akun Admin ke daerah.');
+        gambarDaerah(v, r);
+      } catch (x) {
+        err.textContent = x.message; err.classList.remove('hidden');
+        buat.disabled = false; buat.textContent = 'Buat daerah';
+      }
+    }
+  },
+    h('h3', null, 'Tambah daerah (atas permintaan)'),
+    err,
+    h('div', { class: 'tb-grid3', style: 'margin-top:10px' },
+      f('dr-kode', 'Kode daerah', kode), f('dr-nama', 'Nama instansi', nama), f('dr-un', 'Username Admin daerah', un),
+      f('dr-pw', 'Password sementara', pw), f('dr-em', 'Email admin daerah', em, 'Menerima pemberitahuan isian & dokumen.')),
+    h('div', { style: 'margin-top:12px' }, buat)));
+
+  if (!d.items.length) { wrap.appendChild(h('div', { class: 'tb-panel muted' }, 'Belum ada daerah.')); return; }
+  d.items.forEach(x => wrap.appendChild(kartuDaerah(v, x)));
+}
+
+function kartuDaerah(v, x) {
+  const ubah = h('button', { type: 'button', class: 'btn small ' + (x.aktif ? 'danger' : 'primary') }, x.aktif ? 'Nonaktifkan' : 'Aktifkan');
+  ubah.addEventListener('click', async () => {
+    const ya = await confirmDlg(x.aktif ? 'Nonaktifkan ' + x.nama + '?' : 'Aktifkan ' + x.nama + '?',
+      x.aktif ? 'Semua akun ' + x.nama + ' langsung keluar dan tidak bisa masuk, dan link formulirnya ditolak. Data tetap utuh dan bisa diaktifkan lagi kapan saja.'
+        : 'Akun dan link formulir ' + x.nama + ' bisa dipakai lagi.', x.aktif ? 'Nonaktifkan' : 'Aktifkan', x.aktif);
+    if (!ya) return;
+    ubah.disabled = true;
+    try { gambarDaerah(v, await call('daerahStatus', { kode: x.kode, aktif: !x.aktif })); toast(x.nama + (x.aktif ? ' dinonaktifkan.' : ' diaktifkan.')); }
+    catch (e) { toast(e.message, true); ubah.disabled = false; }
+  });
+  const L = x.link || {};
+  return h('div', { class: 'tb-panel' },
+    h('div', { class: 'tb-daerah-head' },
+      h('div', null,
+        h('div', null, h('b', null, x.nama), h('span', null, ' · ' + x.kode)),
+        h('div', { class: 'muted', style: 'font-size:13px' }, 'Dibuat ' + fmtWaktuTb(x.dibuat) + (x.oleh ? ' oleh ' + x.oleh : '')),
+        h('div', { class: 'muted', style: 'font-size:13px' }, 'Admin daerah: ', h('b', null, x.admin || '—'), x.email ? ' · ' + x.email : '')),
+      h('div', { class: 'right' },
+        h('span', { class: 'badge ' + (x.aktif ? 'ok' : 'neutral') }, x.aktif ? 'Aktif · berjalan' : 'Nonaktif'),
+        ubah)),
+    blokAkses(x),
+    h('div', { style: 'margin-top:8px' },
+      barisLink('Link aplikasi (masuk dengan akun daerah)', L.aplikasi),
+      barisLink('Halaman depan daerah (dashboard, ambil/serah barang)', L.publik),
+      (L.formulir || []).map(fm => barisLink(fm.judul, fm.url))),
+    h('div', { class: 'tb-act' },
+      btn('Unduh PDF akses', 'file', () => unduhPdfDaerah(x), 'small primary'),
+      btn('Salin pesan untuk daerah', 'copy', () => salinTeks(teksKirimDaerah(x), 'Pesan untuk daerah disalin.'), 'small'),
+      btn('Bagikan spreadsheet', 'users', async () => {
+        toast('Membagikan spreadsheet & folder ke ' + (x.email || 'admin daerah') + '…');
+        try { gambarDaerah(v, await call('daerahBagikan', { kode: x.kode })); toast('Selesai. Lihat status di kartu ' + x.nama + '.'); }
+        catch (e) { toast(e.message, true); }
+      }, 'small'),
+      btn('Reset password Admin', 'key', () => resetAdminDaerah(v, x), 'small')));
+}
+
+/** Pesan siap kirim (WhatsApp/email) untuk admin daerah. Password tidak ikut. */
+function teksKirimDaerah(x) {
+  const L = x.link || {};
+  return 'BARDANG ' + x.nama + '\n\n' +
+    'Link aplikasi: ' + (L.aplikasi || '-') + '\n' +
+    'Username Admin: ' + x.admin + '\n' +
+    'Password sementara: ' + (x.password || '(sudah diganti oleh daerah — minta Reset bila lupa)') + '\n' +
+    'Saat pertama masuk, aplikasi meminta Anda membuat password baru.\n\n' +
+    'Spreadsheet data daerah: ' + (x.spreadsheet || '-') + '\n' +
+    (x.folder ? 'Folder Drive daerah: ' + x.folder + '\n' : '') +
+    '(buka dengan akun Google ' + (x.email || 'email admin daerah') + ')\n\n' +
+    'Halaman depan daerah: ' + (L.publik || '-') + '\n' +
+    (L.formulir || []).map(fm => fm.judul + ': ' + fm.url).join('\n') + '\n\n' +
+    'Setelah masuk: buka Pengaturan, isi nama penanda tangan dan email notifikasi admin. Formulir bisa diisi dengan email apa pun (Gmail, dll.).';
+}
+
+function resetAdminDaerah(v, x) {
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const pw = h('input', { id: 'dr-rpw', type: 'password', autocomplete: 'new-password' });
+  const ok = h('button', { type: 'submit', class: 'btn primary' }, 'Simpan password');
+  openModal({ title: 'Reset password Admin daerah', sub: x.nama + ' · ' + x.admin, size: 'narrow',
+    body: [err, h('div', { class: 'field' }, h('label', { for: 'dr-rpw' }, 'Password sementara baru'), pw,
+      h('div', { class: 'hint' }, 'Minimal 8 karakter, huruf dan angka. Kirim ke admin daerah dan minta segera diganti.'))],
+    foot: [h('button', { type: 'button', class: 'btn', onclick: closeModal }, 'Batal'), ok],
+    onSubmit: async () => {
+      ok.disabled = true;
+      try { await call('daerahResetAdmin', { kode: x.kode, password: pw.value }); closeModal(); toast('Password Admin ' + x.nama + ' diganti.'); go('daerah'); }
+      catch (e) { err.textContent = e.message; err.classList.remove('hidden'); ok.disabled = false; }
+    } });
+}
+
+/** Link, username, password sementara (bisa ditampilkan & disalin) untuk dikirim ke daerah. */
+function blokAkses(x) {
+  const L = x.link || {};
+  const pwEl = h('b', { class: 'pw' }, x.password ? '••••••••' : '');
+  let tampil = false;
+  const tombolPw = x.password ? h('span', { class: 'mini' },
+    h('button', { type: 'button', onclick: e => { tampil = !tampil; pwEl.textContent = tampil ? x.password : '••••••••'; e.target.textContent = tampil ? 'Sembunyikan' : 'Tampilkan'; } }, 'Tampilkan'),
+    h('button', { type: 'button', onclick: () => salinTeks(x.password, 'Password disalin.') }, 'Salin')) : null;
+  return h('div', { class: 'tb-akses' },
+    h('div', null, h('small', null, 'Link aplikasi'), h('b', null, L.aplikasi || '—'),
+      L.aplikasi ? h('span', { class: 'mini' }, h('button', { type: 'button', onclick: () => salinTeks(L.aplikasi) }, 'Salin')) : null),
+    h('div', null, h('small', null, 'Username Admin'), h('b', null, x.admin || '—'),
+      h('span', { class: 'mini' }, h('button', { type: 'button', onclick: () => salinTeks(x.admin, 'Username disalin.') }, 'Salin'))),
+    h('div', null, h('small', null, 'Password sementara'),
+      x.password ? [pwEl, tombolPw] : h('span', { class: 'pw-ok' }, '✓ Sudah diganti oleh Admin daerah (pakai Reset bila lupa)')),
+    h('div', { style: 'grid-column:1 / -1' }, h('small', null, 'Spreadsheet data daerah (terhubung ke aplikasi daerah ini)'),
+      x.spreadsheet ? h('a', { href: x.spreadsheet, target: '_blank', rel: 'noopener', style: 'font-weight:700;word-break:break-all' }, x.spreadsheet) : h('b', null, '—'),
+      x.spreadsheet ? h('span', { class: 'mini' }, h('button', { type: 'button', onclick: () => salinTeks(x.spreadsheet) }, 'Salin')) : null,
+      h('div', { style: 'font-size:12.5px;margin-top:2px', class: x.bagikan && x.bagikan.ok && x.bagikan.ok.length ? 'pw-ok' : 'muted' },
+        x.bagikan && x.bagikan.ok && x.bagikan.ok.length ? '✓ Dibagikan (Editor) ke ' + x.bagikan.ok.join(', ') + ' — folder Drive ikut dibagikan (Pelihat)'
+          : 'Belum dibagikan ke admin daerah — tekan "Bagikan spreadsheet".'),
+      x.bagikan && x.bagikan.gagal && x.bagikan.gagal.length
+        ? h('div', { class: 'hint warn', style: 'font-size:12.5px' }, 'Gagal dibagikan: ' + x.bagikan.gagal.join('; ') + '. Kebijakan Google Workspace kantor mungkin melarang berbagi ke luar domain — bagikan manual dari Google Drive.') : null));
+}
+
+async function unduhPdfDaerah(x) {
+  toast('Membuat PDF akses…');
+  try {
+    const r = await call('daerahPdf', { kode: x.kode });
+    downloadBlob(b64ToBlob(r.data, 'application/pdf'), r.name);
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ===================== ATUR FORMULIR (Admin) ===================== */
+const TB_FORMULIR = [['persediaan-masuk', 'Barang Masuk'], ['persediaan-keluar', 'Barang Keluar'], ['titipan-masuk', 'Titipan Masuk'], ['titipan-keluar', 'Titipan Keluar']];
+
+async function aturFormulir(jenis) {
+  const body = h('div', { class: 'stack' }, loadingBlock('Memuat pertanyaan…'));
+  const simpan = h('button', { type: 'button', class: 'btn primary' }, 'Simpan formulir');
+  const bawaan = h('button', { type: 'button', class: 'btn ghost', style: 'margin-right:auto' }, 'Kembalikan bawaan');
+  openModal({ title: 'Atur formulir', sub: 'Berlaku untuk Formulir BARDANG gudang ini saja. Google Form pusat diubah langsung di editor Google Form.',
+    size: 'wide', body: body, foot: [bawaan, h('button', { type: 'button', class: 'btn', onclick: closeModal }, 'Tutup'), simpan] });
+  let d;
+  try { d = await call('formulirAturInfo', { jenis: jenis }); }
+  catch (e) { clear(body).appendChild(h('div', { class: 'form-error' }, e.message)); return; }
+  if (!body.isConnected) return;
+  clear(body);
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const tabs = h('div', { class: 'tb-tabs' }, TB_FORMULIR.map(([j, t]) => {
+    const b = h('button', { type: 'button', onclick: () => aturFormulir(j) }, t);
+    b.setAttribute('aria-pressed', String(j === jenis));
+    return b;
+  }));
+  body.appendChild(tabs);
+  body.appendChild(h('p', { class: 'muted', style: 'margin:0;font-size:13px' },
+    'Ubah judul, teks bantuan, wajib/tidak, tampil/sembunyi, dan daftar pilihan. Pertanyaan bertanda INTI selalu tampil dan wajib karena dibutuhkan untuk mencatat data & nomor BAST. Jawaban pertanyaan tambahan ikut tercatat di Keterangan dan tercetak di BAST.'));
+  body.appendChild(err);
+  const atur = d.atur || { q: {}, tambahan: [] };
+  const baris = d.pertanyaan.map(q => {
+    const c = atur.q[q.key] || {};
+    const judul = h('input', { type: 'text', 'aria-label': 'Judul pertanyaan' }); judul.value = c.title || q.title;
+    const bantu = h('input', { type: 'text', placeholder: 'Teks bantuan (opsional)', 'aria-label': 'Teks bantuan' }); bantu.value = typeof c.help === 'string' ? c.help : q.help;
+    const wajib = h('input', { type: 'checkbox' }); wajib.checked = q.inti ? true : (typeof c.wajib === 'boolean' ? c.wajib : q.wajibAsal); wajib.disabled = q.inti;
+    const tampilCb = h('input', { type: 'checkbox' }); tampilCb.checked = q.inti || !c.sembunyi; tampilCb.disabled = q.inti;
+    let opsi = null;
+    if (q.bisaOpsi) { opsi = h('textarea', { 'aria-label': 'Pilihan, satu per baris' }); opsi.value = (c.opsi || q.opsiAsal || []).join('\n'); }
+    const kartu = h('div', { class: 'tb-aq' + (tampilCb.checked ? '' : ' sembunyi') },
+      h('div', { class: 'tb-aq-top' },
+        h('div', { style: 'display:flex;gap:8px;align-items:center;min-width:0' }, judul, q.inti ? h('span', { class: 'tb-inti' }, 'INTI') : null),
+        h('label', { class: 'check' }, wajib, 'Wajib'),
+        h('label', { class: 'check' }, tampilCb, 'Tampil')),
+      bantu,
+      opsi ? h('details', null, h('summary', null, 'Daftar pilihan (' + (c.opsi || q.opsiAsal || []).length + ') — satu per baris'), opsi) : null);
+    tampilCb.addEventListener('change', () => kartu.classList.toggle('sembunyi', !tampilCb.checked));
+    return { q, judul, bantu, wajib, tampilCb, opsi, kartu };
+  });
+  body.appendChild(h('div', { class: 'form-section', style: 'margin:0' }, 'Pertanyaan formulir'));
+  baris.forEach(b => body.appendChild(b.kartu));
+
+  // Pertanyaan tambahan
+  const wadahT = h('div', { class: 'stack' });
+  const tambahan = [];
+  const tambahBaris = t => {
+    t = t || { id: '', title: '', type: 'text', opsi: [], wajib: false };
+    const judul = h('input', { type: 'text', placeholder: 'Pertanyaan, mis. Nomor kendaraan pengantar' }); judul.value = t.title || '';
+    const tipe = h('select', null, Object.keys(d.tipe).map(k => h('option', { value: k }, d.tipe[k]))); tipe.value = t.type || 'text';
+    const wajib = h('input', { type: 'checkbox' }); wajib.checked = !!t.wajib;
+    const opsi = h('textarea', { placeholder: 'Pilihan, satu per baris' }); opsi.value = (t.opsi || []).join('\n');
+    const wOpsi = h('div', { class: tipe.value === 'choice' ? '' : 'hidden' }, opsi);
+    tipe.addEventListener('change', () => wOpsi.classList.toggle('hidden', tipe.value !== 'choice'));
+    const item = { id: t.id, judul, tipe, wajib, opsi, el: null };
+    item.el = h('div', { class: 'tb-aq' },
+      h('div', { class: 'tb-aq-top' }, judul, tipe,
+        h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('label', { class: 'check' }, wajib, 'Wajib'),
+          h('button', { type: 'button', class: 'icon-btn del', title: 'Hapus', 'aria-label': 'Hapus pertanyaan', onclick: () => { item.el.remove(); tambahan.splice(tambahan.indexOf(item), 1); } }, icon('trash')))),
+      wOpsi);
+    tambahan.push(item);
+    wadahT.appendChild(item.el);
+  };
+  (atur.tambahan || []).forEach(tambahBaris);
+  body.appendChild(h('div', { class: 'form-section', style: 'margin:0' }, 'Pertanyaan tambahan'));
+  body.appendChild(wadahT);
+  body.appendChild(h('div', null, btn('Tambah pertanyaan', 'plus', () => {
+    if (tambahan.length >= d.maksTambahan) return toast('Maksimal ' + d.maksTambahan + ' pertanyaan tambahan.', true);
+    tambahBaris(); tambahan[tambahan.length - 1].judul.focus();
+  }, 'small')));
+
+  const kirim = async aturBaru => {
+    simpan.disabled = true; bawaan.disabled = true; err.classList.add('hidden');
+    try { await call('formulirAturSimpan', { jenis: jenis, atur: aturBaru }); toast('Formulir ' + d.judul + ' disimpan. Berlaku untuk pengisi berikutnya.'); aturFormulir(jenis); }
+    catch (e) { err.textContent = e.message; err.classList.remove('hidden'); err.scrollIntoView({ block: 'center' }); simpan.disabled = false; bawaan.disabled = false; }
+  };
+  simpan.addEventListener('click', () => {
+    const q = {};
+    baris.forEach(b => {
+      q[b.q.key] = { title: b.judul.value.trim(), help: b.bantu.value.trim(), wajib: b.wajib.checked, sembunyi: !b.tampilCb.checked };
+      if (b.opsi) q[b.q.key].opsi = b.opsi.value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (!q[b.q.key].title) q[b.q.key].title = b.q.title;
+    });
+    const t = tambahan.map(x => ({ id: x.id, title: x.judul.value.trim(), type: x.tipe.value, wajib: x.wajib.checked,
+      opsi: x.opsi.value.split('\n').map(y => y.trim()).filter(Boolean) })).filter(x => x.title);
+    kirim({ q: q, tambahan: t });
+  });
+  bawaan.addEventListener('click', async () => {
+    const ya = await confirmDlg('Kembalikan bawaan?', 'Semua perubahan & pertanyaan tambahan formulir ' + d.judul + ' dihapus. Isian yang sudah masuk tidak berubah.', 'Kembalikan', true);
+    if (ya) { aturFormulir(jenis); setTimeout(() => kirim({ q: {}, tambahan: [] }), 50); }
+  });
+}
+
+/* ===================== DOKUMEN DAERAH (Admin daerah, di Pengaturan) ===================== */
+function panelDokumenDaerah() {
+  const box = h('div', { class: 'panel', style: 'max-width:860px;margin-top:16px' });
+  const isi = h('div', { class: 'panel-body stack' }, loadingBlock('Memeriksa dokumen…'));
+  box.appendChild(h('div', { class: 'panel-head' }, h('h3', null, 'Data & dokumen daerah')));
+  box.appendChild(isi);
+  const gambar = d => {
+    clear(isi);
+    isi.appendChild(h('p', { class: 'muted', style: 'margin:0;font-size:13px' },
+      'Bawaan: memakai template pusat. Buat salinan bila kop, nama instansi, atau kalimatnya perlu disesuaikan — salinan disimpan di folder daerah dan bisa diubah di Google Dokumen ' +
+      (d.email ? '(akses edit diberikan ke ' + d.email + ')' : '') + '. Jangan hapus tanda {{…}} di dokumen: itu tempat isian otomatis.'));
+    if (d.spreadsheet) {
+      isi.appendChild(h('div', { class: 'tb-dok' },
+        h('div', null, h('b', null, 'Spreadsheet data gudang Anda'), h('div', { class: 'muted', style: 'font-size:12.5px' },
+          'Tempat semua data gudang daerah tersimpan. Ubah data lewat aplikasi, bukan langsung di sheet.')),
+        h('div', { class: 'actions' },
+          h('a', { class: 'btn small', href: d.spreadsheet, target: '_blank', rel: 'noopener' }, icon('file'), 'Buka spreadsheet'),
+          d.folder ? h('a', { class: 'btn small', href: d.folder, target: '_blank', rel: 'noopener' }, icon('case'), 'Buka folder Drive') : null)));
+    }
+    [['bast', 'Template BAST'], ['sppb', 'Template Surat Perintah Pengambilan Barang']].forEach(([j, judul]) => {
+      const t = d[j] || {};
+      const aksi = h('div', { class: 'actions' });
+      if (t.milikDaerah) {
+        aksi.appendChild(h('a', { class: 'btn small primary', href: t.url, target: '_blank', rel: 'noopener' }, icon('edit'), 'Buka & ubah'));
+        aksi.appendChild(btn('Kembali ke template pusat', null, async () => {
+          const ya = await confirmDlg('Kembali ke template pusat?', 'Dokumen berikutnya memakai template pusat lagi. Salinan daerah tetap tersimpan di folder daerah.', 'Kembali');
+          if (!ya) return;
+          try { await call('templatePusat', { jenis: j }); toast('Memakai template pusat.'); go('settings'); } catch (e) { toast(e.message, true); }
+        }, 'small'));
+      } else {
+        const b = btn('Buat salinan untuk diubah', 'copy', async () => {
+          b.disabled = true; b.lastChild.textContent = 'Menyalin…';
+          try {
+            const r = await call('templateSalin', { jenis: j });
+            toast('Salinan dibuat.' + (r.pesan && r.pesan.length ? ' ' + r.pesan.join(' ') : ''), !!(r.pesan && r.pesan.length));
+            go('settings');
+          } catch (e) { toast(e.message, true); b.disabled = false; b.lastChild.textContent = 'Buat salinan untuk diubah'; }
+        }, 'small');
+        aksi.appendChild(b);
+      }
+      isi.appendChild(h('div', { class: 'tb-dok' },
+        h('div', null, h('b', null, judul), h('div', { class: 'muted', style: 'font-size:12.5px' }, t.milikDaerah ? 'Salinan milik daerah' : 'Memakai template pusat')),
+        aksi));
+    });
+  };
+  call('templateInfo').then(gambar).catch(e => { clear(isi).appendChild(h('div', { class: 'form-error' }, e.message)); });
+  return box;
+}
+
+/* ===================== FORMULIR BARDANG (tanpa login) ===================== */
+function hapusPintas() { const el = document.getElementById('tb-pintas'); if (el) el.remove(); }
+
+function keluarFormulir() {
+  TB.param.formulir = '';
+  const tok = store.get();
+  if (tok) { S.token = tok; boot(); } else renderPublic();
+}
+
+async function renderFormulir(jenis) {
+  gayaFormLinks();
+  const root = clear($('#root'));
+  const isi = h('section', { class: 'view tb-fm-view' }, loadingBlock('Memuat formulir…'));
+  const inst = h('span', { class: 'public-inst' });
+  root.appendChild(h('div', { class: 'public' },
+    h('header', { class: 'public-top' }, logoCard('sm'), brandEl(), inst, creditEl('dark'),
+      h('div', { class: 'public-btns' },
+        h('button', { type: 'button', class: 'btn public-login', onclick: keluarFormulir }, icon('grid'), 'Beranda'))),
+    isi));
+  let info;
+  try { info = await call('formulirInfo', { jenis: jenis }); }
+  catch (e) { clear(isi).appendChild(errorBlock(e.message, () => renderFormulir(jenis))); return; }
+  inst.textContent = info.instansi || '';
+  gambarFormulir(isi, info);
+}
+
+/** Satu kontrol isian dari definisi pertanyaan. Mengembalikan { el (wadah .field), ambil(), input }. */
+function kontrolFormulir(q, key) {
+  const id = 'fm-' + key.replace(/[^\w-]/g, '_');
+  let input, ambil, lain = null;
+  if (q.type === 'paragraph') { input = h('textarea', { id: id }); }
+  else if (q.type === 'choice' || q.type === 'dropdown' || q.type === 'list') {
+    input = h('select', { id: id }, h('option', { value: '' }, q.type === 'list' ? '— pilih barang —' : '— pilih —'),
+      (q.opsi || []).map(o => h('option', { value: o }, o)),
+      q.other ? h('option', { value: '__lain' }, 'Lainnya (ketik sendiri)') : null);
+    if (q.other) {
+      lain = h('input', { class: 'hidden', placeholder: 'Ketik ' + q.title.toLowerCase(), style: 'margin-top:6px' });
+      input.addEventListener('change', () => { lain.classList.toggle('hidden', input.value !== '__lain'); if (input.value === '__lain') lain.focus(); });
+    }
+  } else {
+    const tipe = { date: 'date', number: 'number', phone: 'tel' }[q.type] || 'text';
+    input = h('input', { id: id, type: tipe });
+    if (q.type === 'number') { input.min = '0'; input.step = 'any'; input.inputMode = 'decimal'; }
+    if (q.type === 'phone') { input.placeholder = '081234567890'; input.inputMode = 'tel'; }
+    if (q.type === 'date' && /tanggal (diterima|pengambilan|masuk|keluar)/i.test(q.title)) input.value = todayISO();
+  }
+  ambil = () => {
+    if (lain && input.value === '__lain') return lain.value.trim();
+    return String(input.value || '').trim();
+  };
+  const el = h('div', { class: 'field' + (q.type === 'paragraph' || q.type === 'list' ? ' wide' : '') },
+    h('label', { for: id }, q.title, q.wajib ? h('span', { class: 'tb-req' }, ' *') : null),
+    input, lain, q.help ? h('div', { class: 'hint' }, q.help) : null);
+  return { el: el, ambil: ambil, input: input, q: q, key: key };
+}
+
+function gambarFormulir(isi, info) {
+  clear(isi);
+  const kontrol = [];       // semua kontrol yang tampil
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const grid = h('div', { class: 'form-grid' });
+  const tambahBarang = [];  // kelompok Barang 2–5 (barang keluar)
+  let tombolBarang = null;
+  // Lampiran PDF BAST ke Penyedia/Muzaki (Barang Masuk persediaan), diletakkan setelah No. BAST ke Penyedia/Muzaki
+  const fileIn = h('input', { id: 'fm-file', type: 'file', accept: 'application/pdf,.pdf' });
+  const fileEl = h('div', { class: 'field wide' }, h('label', { for: 'fm-file' }, 'Lampiran PDF BAST ke Penyedia/Muzaki'), fileIn,
+    h('div', { class: 'hint' }, 'Opsional. PDF, maksimal 10 MB.'));
+
+  info.pertanyaan.forEach(q => {
+    if (q.section) { grid.appendChild(h('div', { class: 'tb-fm-sec' }, h('h3', null, q.section), q.help ? h('p', null, q.help) : null)); return; }
+    const k = kontrolFormulir(q, q.key);
+    const m = String(q.key).match(/^_(barang|qty)(\d+)$/);
+    if (m && Number(m[2]) > 1) {
+      k.el.classList.add('hidden'); k.cadang = Number(m[2]);
+      (tambahBarang[m[2]] = tambahBarang[m[2]] || []).push(k);
+    }
+    kontrol.push(k);
+    grid.appendChild(k.el);
+    // Tombol tambah barang tepat setelah pasangan barang terakhir
+    if (info.maksBarang && q.key === '_qty' + info.maksBarang) {
+      tombolBarang = h('button', { type: 'button', class: 'btn small', onclick: () => {
+        const n = tambahBarang.findIndex((g, i) => i > 1 && g && g[0].el.classList.contains('hidden'));
+        if (n < 0) return;
+        tambahBarang[n].forEach(x => x.el.classList.remove('hidden'));
+        tambahBarang[n][0].input.focus();
+        if (!tambahBarang.some((g, i) => i > 1 && g && g[0].el.classList.contains('hidden'))) tombolBarang.classList.add('hidden');
+      } }, icon('plus'), 'Tambah barang lain');
+      grid.appendChild(h('div', { class: 'wide' }, tombolBarang));
+    }
+    // Lampiran PDF BAST penyedia/muzaki tepat setelah No. BAST ke Penyedia/Muzaki (seperti Google Form)
+    if (info.lampiran && q.key === 'kode') grid.appendChild(fileEl);
+  });
+
+  if (info.lampiran && !grid.contains(fileEl)) grid.appendChild(fileEl);
+
+  // Jenis barang lain dari donatur yang sama (Barang Masuk persediaan)
+  const blokLain = [];
+  let tombolJenis = null;
+  if (info.jenisLain && info.maksJenis > 1) {
+    const wadahLain = h('div', { class: 'wide stack' });
+    const tambahJenis = () => {
+      const dipakai = blokLain.map(b => b.n);
+      let n = 2; while (dipakai.indexOf(n) >= 0) n++;
+      if (n > info.maksJenis) return;
+      const ks = info.jenisLain.map(q => kontrolFormulir(q, String(q.key).replace(/^_b2_/, '_b' + n + '_')));
+      const blok = { n: n, ks: ks, el: null };
+      blok.el = h('div', { class: 'tb-fm-blok' },
+        h('div', { class: 'tb-fm-sec' }, h('h3', null, 'Barang Masuk — jenis ke-' + n),
+          h('button', { type: 'button', class: 'btn small ghost', onclick: () => {
+            blok.el.remove(); blokLain.splice(blokLain.indexOf(blok), 1); tombolJenis.classList.remove('hidden');
+          } }, icon('x'), 'Hapus')),
+        ks.map(k => k.el));
+      blokLain.push(blok);
+      wadahLain.appendChild(blok.el);
+      ks[0].input.focus();
+      if (blokLain.length >= info.maksJenis - 1) tombolJenis.classList.add('hidden');
+    };
+    tombolJenis = h('button', { type: 'button', class: 'btn small', onclick: tambahJenis }, icon('plus'), 'Tambah jenis barang lain (donatur/sumber sama)');
+    grid.appendChild(h('div', { class: 'tb-fm-sec' }, h('h3', null, 'Jenis barang lain'),
+      h('p', null, 'Banyak jenis barang dari donatur/sumber yang sama cukup satu formulir (maksimal ' + info.maksJenis + ' jenis, satu No. BAST).')));
+    grid.appendChild(wadahLain);
+    grid.appendChild(h('div', { class: 'wide' }, tombolJenis));
+  }
+
+  // Email pengisi
+  const emailIn = h('input', { id: 'fm-email', type: 'email', autocomplete: 'email', placeholder: 'nama@…' });
+  const emailBox = info.email
+    ? h('div', { class: 'tb-fm-email' }, 'Anda masuk sebagai ', h('b', null, info.email), '. Isian langsung tercatat dan dokumen PDF dikirim ke email ini.')
+    : h('div', { class: 'field' }, h('label', { for: 'fm-email' }, 'Email Anda', h('span', { class: 'tb-req' }, ' *')), emailIn,
+      h('div', { class: 'hint' }, (info.teksEmail === 'semua email' ? 'Email aktif Anda (Gmail atau email lain). '
+        : 'Gunakan email terdaftar (' + info.teksEmail + '). ') + 'Dokumen PDF dikirim ke email ini. Isian langsung tercatat setelah dikirim.'));
+
+  const kirim = h('button', { type: 'submit', class: 'btn primary', style: 'justify-content:center;padding:11px 18px' }, icon('check'), 'Kirim formulir');
+  // Tanda kiriman: bila tombol tertekan dua kali / jaringan mengulang, server tidak mencatat dua kali
+  const kirimId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  if (info.barangKosong) kirim.disabled = true;
+  const form = h('form', {
+    class: 'tb-fm', novalidate: true,
+    onsubmit: async e => {
+      e.preventDefault();
+      err.classList.add('hidden');
+      const a = {};
+      const aktif = kontrol.concat(...blokLain.map(b => b.ks)).filter(k => !k.el.classList.contains('hidden'));
+      for (const k of aktif) {
+        const val = k.ambil();
+        a[k.key] = val;
+        if (k.q.wajib && !val) { tampilErr(k.q.title + ' wajib diisi.', k.input); return; }
+      }
+      // Barang 2–5: jumlah wajib bila barangnya dipilih
+      for (const k of aktif) {
+        const m = String(k.key).match(/^_qty(\d+)$/);
+        if (m && a['_barang' + m[1]] && !a[k.key]) { tampilErr(k.q.title + ' wajib diisi.', k.input); return; }
+      }
+      const email = info.email ? '' : emailIn.value.trim();
+      if (!info.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { tampilErr('Isi email Anda dengan benar.', emailIn); return; }
+      let file = null;
+      if (info.lampiran && fileIn.files && fileIn.files[0]) {
+        const fl = fileIn.files[0];
+        if (fl.size > 10 * 1024 * 1024) { tampilErr('Lampiran maksimal 10 MB.', fileIn); return; }
+        try { file = { name: fl.name, data: await toBase64(fl) }; } catch (x) { tampilErr(x.message, fileIn); return; }
+      }
+      kirim.disabled = true; kirim.lastChild.textContent = 'Mengirim… mohon tunggu (±1 menit)';
+      try {
+        const r = await call('formulirKirim', { jenis: info.jenis, a: a, email: email, file: file, kirimId: kirimId });
+        selesaiFormulir(isi, info, r);
+      } catch (x) {
+        tampilErr(x.message);
+        kirim.disabled = false; kirim.lastChild.textContent = 'Kirim formulir';
+      }
+    }
+  },
+    h('div', { class: 'tb-fm-head' }, h('small', null, info.grup), h('h2', null, info.judul), h('p', null, info.ket + ' Semua kolom bertanda * wajib diisi.')),
+    info.barangKosong ? h('div', { class: 'notice', style: 'margin:0' }, 'Belum ada barang yang tersedia untuk diambil. Hubungi petugas gudang.') : null,
+    err,
+    h('div', { class: 'tb-panel', style: 'margin:0' }, emailBox),
+    h('div', { class: 'tb-panel', style: 'margin:0' }, grid),
+    h('div', null, kirim));
+  isi.appendChild(form);
+
+  function tampilErr(msg, fokus) {
+    err.textContent = msg; err.classList.remove('hidden');
+    if (fokus && fokus.focus) { fokus.focus(); fokus.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    else err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function selesaiFormulir(isi, info, r) {
+  clear(isi);
+  const tercatat = r.status === 'Disetujui';
+  const gagalPdf = tercatat && /^Gagal/.test(r.statusEmail || '');
+  isi.appendChild(h('div', { class: 'tb-panel' }, h('div', { class: 'tb-fm-ok' },
+    h('div', { class: 'ok-ic' + (tercatat ? '' : ' wait') }, icon(tercatat ? 'check' : 'clip')),
+    h('b', { class: 'big' }, tercatat ? 'Isian tercatat' : 'Isian diterima'),
+    tercatat && r.nomor ? h('div', null, 'No. BAST: ', h('b', null, r.nomor)) : null,
+    h('p', { class: 'muted', style: 'max-width:52ch;margin:0' }, tercatat
+      ? (gagalPdf ? 'Data sudah tercatat, tetapi email dokumen belum terkirim. Petugas gudang akan mengirim ulang dokumen PDF Anda.'
+        : 'Dokumen PDF (' + (info.arah === 'keluar' ? 'Surat Perintah Pengambilan Barang & BAST' : 'BAST') + ') dikirim ke ' + (r.email || 'email Anda') +
+          '. Cetak dan bawa ke gudang untuk ditandatangani. Bila tidak masuk, periksa folder Spam.')
+      : (r.pesan || 'Isian tersimpan dan akan tercatat otomatis dalam beberapa menit.')),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn primary', onclick: () => renderFormulir(info.jenis) }, 'Isi formulir lagi'),
+      h('button', { type: 'button', class: 'btn', onclick: keluarFormulir }, 'Beranda')))));
+}
+</script>

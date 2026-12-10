@@ -310,20 +310,7 @@ function perbaruiPilihanPersediaan_() {
   const pilih = JSON.parse(props.getProperty(FP_PROP + '_PILIH') || '[]');
   if (!id || !pilih.length) return;
   const form = FormApp.openById(id);
-  // Status QC: barang kedaluwarsa / karantina tidak ditawarkan; barang prioritas paling atas (FEFO)
-  let qc = null, waspada = 90;
-  try { if (typeof statusQC_ === 'function') { const st = statusQC_(); qc = st.map; waspada = st.cfg.waspada; } } catch (e) { qc = null; }
-  const q = function (s) { const x = qc && qc[s.kode]; return x ? Object.assign({ batasWaspada: waspada }, x) : null; };
-  const prio = function (s) { const x = q(s); return x && x.lvl >= 1 && x.lvl < 4 ? x : null; };
-  const labels = computeStock_().list
-    .filter(function (s) { const x = q(s); return s.terdaftar && s.stok > 0 && !(x && x.blokir); })
-    .sort(function (a, b) {
-      const pa = prio(a), pb = prio(b);
-      if (pa && pb) return typeof urutPrioritas_ === 'function' ? urutPrioritas_(pa, pb) : 0;
-      if (pa || pb) return pa ? -1 : 1;
-      return String(a.nama).localeCompare(String(b.nama), 'id');
-    })
-    .map(function (s) { return fpLabel_(s, q(s)); });
+  const labels = fpDaftarPilihan_();
   pilih.forEach(function (itemId) {
     const it = form.getItemById(Number(itemId));
     if (it) it.asListItem().setChoiceValues(labels.length ? labels : [FP_KOSONG]);
@@ -340,6 +327,26 @@ function perbaruiPilihanPersediaan_() {
       if (ada.join('|') !== FP_ASAL.join('|')) mc.setChoiceValues(FP_ASAL);
     });
   } catch (e) { /* form lama tanpa peta: pilihan diperbarui saat form disusun ulang */ }
+}
+
+/**
+ * Daftar pilihan barang keluar (label "Nama — sisa 10 dus [No. BAST/PPD]"), dipakai Google Form & Formulir BARDANG.
+ * Barang kedaluwarsa / karantina tidak ditawarkan; barang prioritas paling atas (FEFO).
+ */
+function fpDaftarPilihan_() {
+  let qc = null, waspada = 90;
+  try { if (typeof statusQC_ === 'function') { const st = statusQC_(); qc = st.map; waspada = st.cfg.waspada; } } catch (e) { qc = null; }
+  const q = function (s) { const x = qc && qc[s.kode]; return x ? Object.assign({ batasWaspada: waspada }, x) : null; };
+  const prio = function (s) { const x = q(s); return x && x.lvl >= 1 && x.lvl < 4 ? x : null; };
+  return computeStock_().list
+    .filter(function (s) { const x = q(s); return s.terdaftar && s.stok > 0 && !(x && x.blokir); })
+    .sort(function (a, b) {
+      const pa = prio(a), pb = prio(b);
+      if (pa && pb) return typeof urutPrioritas_ === 'function' ? urutPrioritas_(pa, pb) : 0;
+      if (pa || pb) return pa ? -1 : 1;
+      return String(a.nama).localeCompare(String(b.nama), 'id');
+    })
+    .map(function (s) { return fpLabel_(s, q(s)); });
 }
 
 /** Dipanggil otomatis setiap ada jawaban Google Form. Jangan dijalankan manual. Proses dijamin lewat FormProses.gs. */
@@ -367,7 +374,17 @@ function fpBaca_(response) {
  * Mengembalikan { jenis, nomor }. Penolakan (mis. stok tidak cukup) dilempar sebagai error.
  */
 function fpProses_(response, respId, email) {
-  const baca = fpBaca_(response), a = baca.a;
+  const baca = fpBaca_(response);
+  return fpProsesData_(baca.a, baca.unggahan, respId, email);
+}
+
+/**
+ * Inti pencatatan isian barang persediaan (dipakai Google Form dan Formulir BARDANG / Formulir.gs).
+ * a = { key: nilai } sesuai kunci pertanyaan; unggahan = [ID file Drive lampiran]; pengguna = pencatat (bawaan Google Form).
+ */
+function fpProsesData_(a, unggahan, respId, email, pengguna) {
+  const PENCATAT = pengguna || FP_USER;
+  unggahan = unggahan || [];
   invalidate_();
   if (a._jenis === FP_JENIS.keluar) {
     // Kumpulkan barang yang dipilih (barang sama digabung)
@@ -413,7 +430,7 @@ function fpProses_(response, respId, email) {
         serah: tunggu ? SERAH.keluar.tunggu : '', __batasSerah: batas
       };
       if (nomor) input.noFpb__pakai = nomor; // satu No. BAST Keluar untuk semua barang dalam satu pengisian
-      const res = saveRecord_(FP_USER, 'keluar', input);
+      const res = saveRecord_(PENCATAT, 'keluar', input);
       if (!nomor) {
         invalidate_();
         nomor = readAll_('keluar').filter(function (r) { return r.id === res.id; })[0].noFpb;
@@ -452,9 +469,9 @@ function fpProses_(response, respId, email) {
     dipakai[String(d.input.kode).toLowerCase()] = true;
   });
   let lamp = '';
-  if (baca.unggahan.length && daftar.some(function (d) { return !sudahAda(d.resp); })) {
-    try { lamp = fpSimpanUpload_(baca.unggahan, umum); }
-    catch (eUp) { log_(FP_USER, 'GAGAL LAMPIRAN FORM', 'masuk', umum.nama + ' — ' + (eUp && eUp.message ? eUp.message : eUp)); }
+  if (unggahan.length && daftar.some(function (d) { return !sudahAda(d.resp); })) {
+    try { lamp = fpSimpanUpload_(unggahan, umum); }
+    catch (eUp) { log_(PENCATAT, 'GAGAL LAMPIRAN FORM', 'masuk', umum.nama + ' — ' + (eUp && eUp.message ? eUp.message : eUp)); }
   }
   let nomor = '';
   daftar.forEach(function (d) { const ex = sudahAda(d.resp); if (ex && !nomor) nomor = ex.noBast; });
@@ -465,7 +482,7 @@ function fpProses_(response, respId, email) {
     input.formResp = d.resp;
     if (lamp) input.lampiranDasar = lamp;
     if (nomor) input.noBast__pakai = nomor;
-    const res = saveRecord_(FP_USER, 'masuk', input);
+    const res = saveRecord_(PENCATAT, 'masuk', input);
     invalidate_();
     const row = readAll_('masuk').filter(function (r) { return r.id === res.id; })[0];
     if (!nomor) nomor = row.noBast;
@@ -588,7 +605,7 @@ function fpTeksSerah_(mod, rows) {
   const nomor = mod === 'masuk' ? r.noBast : r.noFpb;
   const kode = typeof kodeSerah_ === 'function' ? kodeSerah_(nomor, mod) : '';
   const pin = typeof pinSerah_ === 'function' && nomor ? pinSerah_(mod, nomor) : '';
-  const url = ScriptApp.getService().getUrl() || '';
+  const url = typeof urlAplikasi_ === 'function' ? urlAplikasi_() : (ScriptApp.getService().getUrl() || '');
   const tunggu = typeof SERAH !== 'undefined' && r.serah === SERAH[mod].tunggu;
   const li = function (t) { return '<li style="margin:4px 0">' + t + '</li>'; };
   const siap = mod === 'keluar'

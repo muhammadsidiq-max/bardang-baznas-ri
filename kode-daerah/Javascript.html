@@ -5474,8 +5474,12 @@ function init() {
   pastikanWadah();
   mulaiJam();
   if (!navigator.onLine) setTimeout(tampilOffline, 300);
+  // Menu Isian Formulir & Daerah, link ?d=<kode daerah>, dan halaman Formulir BARDANG (file Tambahan.html)
+  let ruteKhusus = false;
+  try { ruteKhusus = typeof mulaiTambahan === 'function' && mulaiTambahan(); } catch (e) { console.error(e); }
   const tok = store.get();
-  if (tok) { S.token = tok; boot(); }
+  if (ruteKhusus) { /* halaman formulir tanpa login sudah tampil */ }
+  else if (tok) { S.token = tok; boot(); }
   else renderPublic();
   window.__bardangSiap = true; // kode aplikasi termuat utuh
   const gagal = document.getElementById('bardang-gagal'); if (gagal) gagal.remove();
