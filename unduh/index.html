@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unduh BARDANG BAZNAS RI</title>
+<meta name="description" content="Unduh aplikasi BARDANG BAZNAS RI untuk HP Android dan laptop/komputer Windows.">
+<meta name="theme-color" content="#0b5d3b">
+<link rel="icon" href="logo-baznas.png">
+<style>
+  :root{--hijau:#0b5d3b;--hijau2:#0f7a4d;--muda:#e8f4ee;--teks:#1d2b24;--abu:#5c6b63;--garis:#d8e6de}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--teks);background:#f6faf8;line-height:1.5}
+  header{background:linear-gradient(135deg,var(--hijau),var(--hijau2));color:#fff;padding:36px 20px 56px;text-align:center}
+  header img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:16px;padding:8px;margin-bottom:10px}
+  h1{margin:0;font-size:28px;letter-spacing:.5px}
+  .sub{margin:4px 0 0;opacity:.9}
+  main{max-width:900px;margin:-32px auto 40px;padding:0 16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .kartu{background:#fff;border:1px solid var(--garis);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:10px}
+  .kartu.disarankan{border:2px solid var(--hijau2);box-shadow:0 6px 20px rgba(11,93,59,.12)}
+  .tanda{display:none;align-self:flex-start;background:var(--muda);color:var(--hijau);font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px}
+  .disarankan .tanda{display:inline-block}
+  .kartu h2{margin:0;font-size:19px}
+  .kartu p{margin:0;color:var(--abu);font-size:14px}
+  .tombol{display:block;text-align:center;text-decoration:none;font-weight:700;padding:13px 16px;border-radius:10px;background:var(--hijau);color:#fff;font-size:15px}
+  .tombol:hover{background:var(--hijau2)}
+  .ukuran{font-size:12px;color:var(--abu);text-align:center;margin-top:-4px}
+  ol{margin:4px 0 0;padding-left:20px;font-size:14px;color:var(--abu)}
+  ol li{margin:3px 0}
+  .info{margin-top:20px;background:#fff;border:1px solid var(--garis);border-radius:16px;padding:18px 22px;font-size:14px;color:var(--abu)}
+  .info b{color:var(--teks)}
+  footer{text-align:center;font-size:13px;color:var(--abu);padding:0 16px 32px}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo-baznas.png" alt="Logo BAZNAS">
+  <h1>BARDANG BAZNAS RI</h1>
+  <p class="sub">Sistem Informasi Barang dan Administrasi Gudang</p>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="kartu" id="android">
+      <span class="tanda">Untuk perangkat Anda</span>
+      <h2>📱 HP Android</h2>
+      <p>Unduh dan pasang aplikasi BARDANG di HP.</p>
+      <a class="tombol" href="BARDANG-BAZNAS-RI.apk" download>Unduh untuk Android</a>
+      <div class="ukuran">File APK · ±0,7 MB</div>
+      <ol>
+        <li>Tekan <b>Unduh untuk Android</b>, lalu buka file yang terunduh.</li>
+        <li>Bila diminta, izinkan <b>Instal aplikasi tidak dikenal</b> untuk Chrome/File Manager.</li>
+        <li>Tekan <b>Instal</b>, lalu buka ikon <b>BARDANG</b> di layar HP.</li>
+      </ol>
+    </section>
+
+    <section class="kartu" id="windows">
+      <span class="tanda">Untuk perangkat Anda</span>
+      <h2>💻 Laptop / Komputer Windows</h2>
+      <p>Unduh dan pasang aplikasi BARDANG di laptop atau komputer.</p>
+      <a class="tombol" href="BARDANG-BAZNAS-RI.exe" download>Unduh untuk Windows</a>
+      <div class="ukuran">File EXE · ±150 KB · butuh Microsoft Edge</div>
+      <ol>
+        <li>Tekan <b>Unduh untuk Windows</b>, lalu buka file yang terunduh.</li>
+        <li>Muncul "Windows protected your PC"? Klik <b>More info → Run anyway</b>.</li>
+        <li>Setelah terpasang, buka dari ikon <b>BARDANG</b> di Desktop atau menu Start.</li>
+      </ol>
+    </section>
+
+    <section class="kartu" id="browser">
+      <span class="tanda">Untuk perangkat Anda</span>
+      <h2>🌐 Tanpa pasang aplikasi</h2>
+      <p>Buka langsung di browser. Cocok untuk iPhone, Mac, atau komputer yang tidak boleh memasang aplikasi.</p>
+      <a class="tombol" href="../bardang-app/">Buka BARDANG</a>
+      <ol>
+        <li>iPhone: di Safari tekan tombol Bagikan → <b>Tambahkan ke Layar Utama</b>.</li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="info">
+    <b>Perlu diketahui:</b> aplikasi selalu membuka BARDANG versi terbaru dan membutuhkan internet. Pegawai tidak perlu login untuk melihat dashboard, mengisi formulir, serta mengambil atau menyerahkan barang dengan barcode + PIN. Tombol <b>Masuk</b> hanya untuk petugas gudang, admin, dan viewer.
+  </div>
+</main>
+
+<footer>
+  Developed by Muhamad Akbar Sidiq · Operasional Gudang DURT, BAZNAS RI<br>
+  Kendala pemasangan? Hubungi admin gudang.
+</footer>
+
+<script>
+  var ua = navigator.userAgent || "";
+  var jenis = /Android/i.test(ua) ? "android" : (/Windows/i.test(ua) ? "windows" : "browser");
+  var k = document.getElementById(jenis);
+  if (k) { k.classList.add("disarankan"); k.parentNode.insertBefore(k, k.parentNode.firstChild); }
+</script>
+</body>
+</html>
