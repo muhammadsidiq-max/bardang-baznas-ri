@@ -1464,6 +1464,7 @@ async function renderModule(v, mod) {
         (canWrite() || canDelete() || isNP || isTrx || mod === 'qc') ? h('td', { class: 'actions-cell' },
           isNP ? iconBtn('print', 'Cetak BAST', () => openDokumen('titipan', r, 'bast')) : null,
           isTrx ? iconBtn('print', 'Cetak BAST', () => openDokumen(mod, r, 'bast')) : null,
+          mod === 'keluar' ? iconBtn('file', 'Cetak Surat Perintah Pengambilan Barang', () => openDokumen('keluar', r, 'sppb')) : null,
           (mod === 'master' || mod === 'masuk') && r.kode ? iconBtn('tag', 'Cetak label barcode', () => cetakLabelKode([r.kode])) : null,
           mod === 'qc' && r.kode ? iconBtn('shield', 'Rincian QC barang', () => openQcDetail(r.kode, false)) : null,
           canWrite() ? iconBtn('edit', isNP ? 'Ubah data barang masuk / keluar' : 'Ubah', () => openForm(mod, r)) : null,
