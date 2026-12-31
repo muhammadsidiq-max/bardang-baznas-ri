@@ -950,62 +950,78 @@ async function renderDiwakilkan(v) {
   S.dwFilter = S.dwFilter || 'Semua';
   const pejabat = d.jenisPejabat || [], nonPeg = d.jenisNonPegawai || [];
   const grupDari = x => pejabat.indexOf(x.untuk) >= 0 ? 'Pejabat' : nonPeg.indexOf(x.untuk) >= 0 ? 'Non-pegawai' : 'Lainnya';
+  const belum = x => /Menunggu/.test(x.serah || '');
+  const sudah = x => /Sudah|Tercatat/.test(x.serah || '');
   const hit = { Semua: d.items.length, Pribadi: 0, Distribusi: 0, Pejabat: 0, 'Non-pegawai': 0, 'Belum diambil': 0 };
-  d.items.forEach(x => { const g = grupDari(x); if (hit[g] != null) hit[g]++; if (hit[x.tujuanAmbil] != null) hit[x.tujuanAmbil]++; if (/Menunggu/.test(x.serah)) hit['Belum diambil']++; });
+  d.items.forEach(x => { const g = grupDari(x); if (hit[g] != null) hit[g]++; if (hit[x.tujuanAmbil] != null) hit[x.tujuanAmbil]++; if (belum(x)) hit['Belum diambil']++; });
+  const salinLink = () => d.link ? salinTeks(d.link, 'Link formulir disalin. Kirim ke staf lewat WA atau email.') : toast('Link belum tersedia: aplikasi belum di-deploy sebagai Web app.', true);
   v.appendChild(pageHead('Pengambilan Diwakilkan',
-    'Penunjukan / pengambilan oleh staf ber-email @baznas.go.id untuk pimpinan, deputi, sestama, direktur, kadiv, relawan, outsourcing, atau non-staf. Dua tujuan: dipakai sendiri (Surat Perintah SPPB-PRIBADI/…, BAST …/BKP/…) atau didistribusikan (SPPB-WAKIL/…, BAST …/BK/…). Setiap nama mendapat Kartu Pengambil. Transaksinya tetap masuk Barang Keluar dan mengurangi stok.',
-    [btn('Muat ulang', null, () => go('diwakilkan'))]));
-  v.appendChild(h('div', { class: 'tb-panel' },
-    h('h3', null, 'Link formulir (kirim ke staf)'),
-    h('p', { class: 'muted' }, 'Link ini hanya ada di menu ini: tidak tampil di tombol Formulir halaman depan dan tidak di menu Isian Formulir.'),
-    d.link ? barisLink('Formulir Pengambilan Diwakilkan', d.link) : h('div', { class: 'hint warn' }, 'Link belum tersedia: aplikasi belum di-deploy sebagai Web app.')));
+    'Barang yang diambilkan staf untuk pimpinan, relawan, outsourcing, atau non-staf.',
+    [btn('Muat ulang', null, () => go('diwakilkan')), btn('Salin link formulir', 'link', salinLink, 'primary')]));
+
+  // Ringkasan singkat (mudah dibaca atasan)
+  const stat = (angka, label) => h('div', { class: 'panel', style: 'padding:10px 14px;flex:1;min-width:92px' },
+    h('div', { style: 'font-size:22px;font-weight:800;color:var(--forest);line-height:1.1' }, fmtN(angka)), h('div', { class: 'muted', style: 'font-size:12px' }, label));
+  v.appendChild(h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' },
+    stat(d.items.length, 'Total'), stat(d.items.filter(sudah).length, 'Sudah diambil'), stat(hit['Belum diambil'], 'Belum diambil')));
+
   const cari = h('input', { class: 'input', type: 'search', placeholder: 'Cari nama, staf, No. BAST…', 'aria-label': 'Cari', value: S.dwCari || '' });
-  const tabs = h('div', { class: 'tb-tabs', role: 'group', 'aria-label': 'Saring' });
-  const daftar = h('div');
+  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'Saring' });
+  const isi = h('div');
+  const unduhKartu = async (x, b) => {
+    b.disabled = true;
+    try {
+      const f = await call('kartuPengambil', { nomor: x.nomor });
+      const url = URL.createObjectURL(b64ToBlob(f.data, 'application/pdf'));
+      const a = h('a', { href: url, download: f.nama }); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
+  };
   const gambar = () => {
-    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === S.dwFilter)));
-    clear(daftar);
+    Array.prototype.forEach.call(tabs.children, b => b.setAttribute('aria-pressed', String(b.dataset.f === S.dwFilter)));
+    clear(isi);
     const q = (S.dwCari || '').trim().toLowerCase();
     const rows = d.items.filter(x => {
-      if (S.dwFilter === 'Belum diambil' ? !/Menunggu/.test(x.serah)
+      if (S.dwFilter === 'Belum diambil' ? !belum(x)
         : (S.dwFilter === 'Pribadi' || S.dwFilter === 'Distribusi') ? x.tujuanAmbil !== S.dwFilter
         : (S.dwFilter !== 'Semua' && grupDari(x) !== S.dwFilter)) return false;
-      return !q || [x.pj, x.email, x.nomor, x.noSp, x.untuk, x.ringkasan].concat(x.penerima).join(' ').toLowerCase().indexOf(q) >= 0;
+      return !q || [x.pj, x.email, x.nomor, x.noSp, x.untuk, x.ringkasan, x.disalurkan].concat(x.penerima).join(' ').toLowerCase().indexOf(q) >= 0;
     });
-    if (!rows.length) { daftar.appendChild(h('div', { class: 'tb-panel muted' }, 'Belum ada pengambilan diwakilkan.')); return; }
+    if (!rows.length) {
+      isi.appendChild(h('div', { class: 'panel empty' }, h('strong', null, d.items.length ? 'Tidak ada data untuk saringan ini' : 'Belum ada pengambilan diwakilkan'),
+        d.items.length ? 'Ubah saringan atau kata kunci.' : 'Tekan "Salin link formulir" lalu kirim ke staf. Setiap isian akan muncul di sini.'));
+      return;
+    }
+    const tb = h('tbody');
     rows.forEach(x => {
-      const kartu = kartuIsian(x);
-      const st = x.serah ? h('span', { class: 'badge ' + (/Sudah|Tercatat/.test(x.serah) ? 'ok' : /Batal/.test(x.serah) ? 'bad' : 'warn') }, x.serah) : null;
-      const info = h('div', { class: 'tb-meta' },
-        h('span', { class: 'badge ' + (x.tujuanAmbil === 'Distribusi' ? 'neutral' : 'ok') }, x.tujuanAmbil === 'Distribusi' ? 'Distribusi' + (x.disalurkan ? ' → ' + x.disalurkan : '') : 'Dipakai sendiri'),
-        h('span', null, h('b', null, 'Oleh/untuk: '), (x.untuk || '—') + ' · ' + (x.penerima.join(', ') || '—')),
-        h('span', null, h('b', null, 'Staf PJ: '), x.pj || '—'), x.noSp ? h('span', null, h('b', null, 'No. SP: '), x.noSp) : null, st);
-      if (x.nomor) {
-        const aksi = kartu.querySelector('.tb-act') || kartu;
-        aksi.appendChild(h('button', { type: 'button', class: 'btn small', onclick: async e => {
-          const b = e.currentTarget; b.disabled = true;
-          try {
-            const f = await call('kartuPengambil', { nomor: x.nomor });
-            const url = URL.createObjectURL(b64ToBlob(f.data, 'application/pdf'));
-            const a = h('a', { href: url, download: f.nama }); document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
-          } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
-        } }, icon('print'), 'Kartu pengambil'));
-      }
-      const top = kartu.querySelector('.tb-top');
-      if (top && top.nextSibling) kartu.insertBefore(info, top.nextSibling); else kartu.appendChild(info);
-      daftar.appendChild(kartu);
+      const st = x.status !== 'Disetujui' ? h('span', { class: 'badge ' + (x.status === 'Ditolak' ? 'bad' : 'warn') }, x.status)
+        : x.serah ? h('span', { class: 'badge ' + (sudah(x) ? 'ok' : /Batal/.test(x.serah) ? 'bad' : 'warn') }, x.serah) : h('span', { class: 'badge neutral' }, 'Tercatat');
+      const bKartu = x.nomor ? h('button', { type: 'button', class: 'link-btn', title: 'Unduh kartu pengambil (PDF)' }, icon('print'), 'Kartu') : null;
+      if (bKartu) bKartu.addEventListener('click', () => unduhKartu(x, bKartu));
+      tb.appendChild(h('tr', null,
+        h('td', { class: 'nowrap' }, fmtWaktuTb(x.waktu)),
+        h('td', { class: 'nowrap' }, h('b', null, x.nomor || '—'), x.noSp ? h('span', { class: 'sub' }, x.noSp) : null),
+        h('td', null, h('b', null, (x.penerima || []).join(', ') || '—'), h('span', { class: 'sub' }, x.untuk || '')),
+        h('td', null, x.tujuanAmbil === 'Distribusi' ? h('span', null, 'Distribusi', x.disalurkan ? h('span', { class: 'sub' }, x.disalurkan) : null) : 'Dipakai sendiri'),
+        h('td', null, x.ringkasan || '—'),
+        h('td', null, x.pj || '—', h('span', { class: 'sub' }, x.email || '')),
+        h('td', { class: 'nowrap' }, st),
+        h('td', { class: 'nowrap' }, h('span', { style: 'display:inline-flex;gap:10px' },
+          h('button', { type: 'button', class: 'link-btn', onclick: () => lihatIsian(x) }, icon('list'), 'Rincian'), bKartu))));
     });
+    isi.appendChild(h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['Tanggal', 'No. BAST / Surat Perintah', 'Pengambil', 'Tujuan', 'Barang', 'Staf PJ', 'Status', ''].map(s => h('th', null, s)))), tb)));
   };
   cari.addEventListener('input', () => { S.dwCari = cari.value; gambar(); });
-  ['Semua', 'Pribadi', 'Distribusi', 'Pejabat', 'Non-pegawai', 'Belum diambil'].forEach(f => {
-    const b = h('button', { type: 'button', onclick: () => { S.dwFilter = f; gambar(); } }, f, h('small', null, String(hit[f])));
+  ['Semua', 'Belum diambil', 'Distribusi', 'Pribadi', 'Pejabat', 'Non-pegawai'].forEach(f => {
+    const b = h('button', { type: 'button', onclick: () => { S.dwFilter = f; gambar(); } }, f + ' ' + hit[f]);
     b.dataset.f = f;
     tabs.appendChild(b);
   });
-  v.appendChild(h('div', { class: 'toolbar' }, cari));
-  v.appendChild(tabs);
-  v.appendChild(daftar);
+  v.appendChild(h('div', { class: 'toolbar' }, cari, tabs));
+  v.appendChild(isi);
+  v.appendChild(h('p', { class: 'muted', style: 'font-size:12.5px;margin-top:12px' },
+    'Link formulir hanya ada di menu ini (tidak tampil di halaman depan). Transaksi tetap tercatat di Barang Keluar dan mengurangi stok.'));
   gambar();
 }
 
