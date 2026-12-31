@@ -314,6 +314,13 @@ function scanKeluar_(user, p) {
   });
   if (p.record && p.record.emailPengisi) umum.emailPengisi = String(p.record.emailPengisi).trim();
   let isiUrgent = null;
+  // URGENT: No. Surat Perintah dibuat otomatis berurutan (SPPB-URGENT/001/XII/2026, …) dan Keterangan diberi tanda [URGENT]
+  let noSpUrgent = '';
+  if (ug) {
+    noSpUrgent = nomorSpUrgent_(umum.tanggal);
+    umum.noSppb = noSpUrgent;
+    umum.keterangan = /\[URGENT\]/i.test(String(umum.keterangan || '')) ? umum.keterangan : ('[URGENT] ' + String(umum.keterangan || '')).trim();
+  }
   if (ug) {
     const nama = String(ug.bukti.name || 'Screenshot ACC urgent.jpg');
     const up = uploadFile_({ data: ug.bukti.data, mime: ug.bukti.mime, name: 'ACC Urgent - ' + nama });
@@ -343,7 +350,36 @@ function scanKeluar_(user, p) {
   } finally { ISIAN_SERVER_ = null; }
   log_(user, ug ? 'SCAN KELUAR URGENT' : 'SCAN KELUAR', 'keluar', nomor + ' — ' + items.map(function (x) { return x.nama + ' ' + x.qty + ' ' + x.satuan; }).join('; ') +
     (isiUrgent ? ' — ACC: ' + isiUrgent.accUrgent : ''));
-  return { noFpb: nomor, ids: ids, urgent: !!ug };
+  return { noFpb: nomor, ids: ids, urgent: !!ug, noSppb: noSpUrgent };
+}
+
+/* ===================== NOMOR SURAT PERINTAH URGENT (OTOMATIS) ===================== */
+/**
+ * Format No. Surat Perintah untuk pengambilan URGENT dari Kasir. {no} = urutan urgent dalam setahun (001, 002, …),
+ * {bulan} = bulan Romawi, {tahun} = tahun dari Tanggal pengambilan. Kata URGENT ikut tercetak di Surat Perintah,
+ * BAST (Dokumen Dasar), daftar Barang Keluar, dan laporan, sehingga admin & atasan langsung tahu.
+ */
+const FORMAT_SP_URGENT = 'SPPB-URGENT/{no}/{bulan}/{tahun}';
+function nomorSpUrgent_(tanggal) {
+  const t0 = tanggal instanceof Date ? Utilities.formatDate(tanggal, tz_(), 'yyyy-MM-dd') : String(tanggal || '');
+  const iso = /^\d{4}-\d{2}-\d{2}/.test(t0) ? t0.slice(0, 10) : Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  const th = iso.slice(0, 4), bl = Number(iso.slice(5, 7));
+  const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const props = PropertiesService.getScriptProperties(), key = 'SP_URGENT_SEQ_' + th;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi.');
+  try {
+    // Urutan dari penghitung + nomor urgent yang sudah ada di Barang Keluar (tidak pernah dipakai ulang)
+    let max = Number(props.getProperty(key) || 0) || 0;
+    invalidate_();
+    readAll_('keluar').forEach(function (r) {
+      const m = String(r.noSppb || '').match(/URGENT\/(\d+)\/[IVX]+\/(\d{4})/i);
+      if (m && m[2] === th) max = Math.max(max, Number(m[1]) || 0);
+    });
+    const n = max + 1;
+    props.setProperty(key, String(n));
+    return FORMAT_SP_URGENT.replace('{no}', String(n).padStart(3, '0')).replace('{bulan}', ROMAWI[bl - 1] || '').replace('{tahun}', th);
+  } finally { lock.releaseLock(); }
 }
 
 /** Salinan baris Barang Keluar yang dilengkapi asal/sumber/PIC penitip dari Master Barang (untuk BAST). */
@@ -380,7 +416,7 @@ function labelData_() {
     items: q.list.filter(function (x) { return barcodeSah_(x.barcode); }).map(function (x) {
       return { kode: x.kode, barcode: x.barcode, pola: code128Pola_(x.barcode), nama: x.nama, satuan: x.satuan, lokasi: x.lokasi,
         stok: x.stok, ada: x.ada, masuk: x.masukPertama, exp: x.exp, batch: x.batch, labelCetak: x.labelCetak, lvl: x.lvl, teks: x.teks,
-        isiPaket: x.isiPaket, asal: x.asal || '', sumber: x.sumber || '', pic: x.pic || '' };
+        isiPaket: x.isiPaket, asal: x.asal || '', sumber: x.sumber || '', pic: x.pic || '', dihapus: labelDihapus_(x.labelCetak) };
     }).sort(function (a, b) { return (a.labelCetak ? 1 : 0) - (b.labelCetak ? 1 : 0) || String(b.masuk).localeCompare(String(a.masuk)); })
   };
 }
@@ -741,8 +777,152 @@ function ringkasSerah_(g, adminLihat) {
       return it;
     })
   };
+  if (mod === 'keluar') { const pg = pengambilDok_(rows); if (pg) o.pengambil = pg; }
   if (adminLihat) { o.pin = pinSerah_(mod, g.nomor); o.ids = rows.map(function (x) { return x.id; }); }
   return o;
+}
+
+/* ===================== KARTU PENGAMBIL (Pengambilan Diwakilkan) ===================== */
+/**
+ * Daftar orang yang boleh mengambil untuk BAST "Pengambilan Diwakilkan": staf PJ + semua nama penerima.
+ * Dibaca dari kolom Pengambil yang diisi Formulir.gs: "Rina (PJ) / Andi / Budi". null = bukan pengambilan diwakilkan.
+ */
+function pengambilDok_(rows) {
+  const r = (rows || [])[0] || {};
+  const pic = String(r.pic || '');
+  if (!/\(PJ\)\s*\//.test(pic)) return null;
+  const jenis = String(r.picJabatan || '').trim() || 'Pengambil';
+  return pic.split(/\s*\/\s*/).map(function (s) { return s.trim(); }).filter(String).map(function (s, i) {
+    const pj = /\(PJ\)$/.test(s);
+    return { i: i + 1, nama: s.replace(/\s*\(PJ\)$/, '').trim(), peran: pj ? 'Staf penanggung jawab' : jenis };
+  });
+}
+
+/** Kode kartu pengambil: PG-<kode serah>-<urutan>-<tanda 4 huruf>. Tanda dihitung dari kunci rahasia + nama, jadi tidak bisa dibuat sendiri. */
+function kodeKartu_(nomor, i, nama) {
+  const props = PropertiesService.getScriptProperties();
+  let rahasia = props.getProperty(SERAH_RAHASIA);
+  if (!rahasia) { rahasia = Utilities.getUuid() + Utilities.getUuid(); props.setProperty(SERAH_RAHASIA, rahasia); }
+  const tenant = typeof daerahAktif_ === 'function' && daerahAktif_() ? daerahAktif_() + '|' : '';
+  const b = Utilities.computeHmacSha256Signature(Utilities.newBlob(tenant + 'kartu|' + String(nomor).trim() + '|' + i + '|' + String(nama).trim().toUpperCase()).getBytes(), Utilities.newBlob(rahasia).getBytes());
+  const tanda = [0, 1].map(function (k) { return ((b[k] + 256) % 256).toString(16).padStart(2, '0'); }).join('').toUpperCase();
+  return 'PG-' + kodeSerah_(nomor, 'keluar') + '-' + i + '-' + tanda;
+}
+
+/** Cocokkan kartu yang di-scan dengan daftar pengambil BAST ini. Mengembalikan daftar orang yang datang, atau melempar error. */
+function cekKartuPengambil_(g, kartu) {
+  const daftar = pengambilDok_(g.rows);
+  if (!daftar) return [];
+  const kodeDok = kodeSerah_(g.nomor, 'keluar');
+  const sah = {};
+  daftar.forEach(function (o) { sah[kodeKartu_(g.nomor, o.i, o.nama)] = o; });
+  const lihat = {}, datang = [];
+  (Array.isArray(kartu) ? kartu : []).map(function (k) { return String(k || '').trim().toUpperCase(); }).filter(String).forEach(function (k) {
+    if (lihat[k]) return;
+    lihat[k] = true;
+    const o = sah[k];
+    if (!o) {
+      const m = k.match(/^PG-(B[KM]\d{2}-\d+)-/);
+      if (m && m[1] !== kodeDok) throw new Error('Kartu ' + k + ' milik BAST lain (' + m[1] + '), bukan ' + kodeDok + '.');
+      throw new Error('Kartu ' + k + ' tidak sah untuk BAST ' + kodeDok + '.');
+    }
+    datang.push(o);
+  });
+  if (datang.length > daftar.length) throw new Error('Kartu yang di-scan melebihi jumlah pengambil (' + daftar.length + ' orang).');
+  return datang;
+}
+
+/** PDF kartu pengambil (satu kartu per orang) untuk dilampirkan di email staf. null = bukan pengambilan diwakilkan. */
+function kartuPengambilPdf_(rows) {
+  const daftar = pengambilDok_(rows);
+  if (!daftar || !daftar.length) return null;
+  const r = rows[0], nomor = r.noFpb, kodeDok = kodeSerah_(nomor, 'keluar');
+  const esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  const inst = getSettings_().INSTANSI || 'BAZNAS';
+  const bars = function (pola) {
+    let html = '', hitam = true;
+    for (let i = 0; i < pola.length; i++) {
+      const w = (Number(pola.charAt(i)) * 0.28).toFixed(2);
+      html += hitam ? '<span style="display:inline-block;height:14mm;width:0;border-left:' + w + 'mm solid #000"></span>'
+        : '<span style="display:inline-block;height:14mm;width:' + w + 'mm"></span>';
+      hitam = !hitam;
+    }
+    return html;
+  };
+  // Barcode sebagai gambar PNG (sama seperti barcode BAST, terbukti terbaca kamera HP); cadangan: garis HTML
+  const gambar = function (kode) {
+    try {
+      const png = barcodePng_(kode);
+      const b = png && png.blob ? png.blob : png;
+      return '<img src="data:image/png;base64,' + Utilities.base64Encode(b.getBytes()) + '" style="width:76mm;height:15mm;image-rendering:pixelated" alt="' + esc(kode) + '">';
+    } catch (e) { return '<div style="font-size:0;white-space:nowrap">' + bars(code128Pola_(kode)) + '</div>'; }
+  };
+  const barang = rows.map(function (x) { return x.nama + ' ' + x.qty + ' ' + (x.satuan || ''); }).join(', ');
+  const kartu = daftar.map(function (o) {
+    const kode = kodeKartu_(nomor, o.i, o.nama);
+    return '<td style="width:88mm;height:58mm;border:0.4mm solid #13704F;border-radius:3mm;padding:3mm 4mm;vertical-align:top">' +
+      '<div style="font-size:7pt;font-weight:bold;color:#13704F;border-bottom:0.3mm solid #13704F;padding-bottom:1mm">KARTU PENGAMBIL BARANG · GUDANG ' + esc(inst).toUpperCase() + '</div>' +
+      '<div style="font-size:13pt;font-weight:bold;margin:1.5mm 0 0">' + esc(o.nama) + '</div>' +
+      '<div style="font-size:8pt">' + esc(o.peran) + ' · kartu ' + o.i + ' dari ' + daftar.length + '</div>' +
+      '<div style="font-size:7.5pt;margin-top:1mm">BAST <b>' + esc(nomor) + '</b> (' + esc(kodeDok) + ')<br>' + esc(barang).slice(0, 120) + '</div>' +
+      '<div style="margin-top:1.5mm;line-height:0">' + gambar(kode) + '</div>' +
+      '<div style="font:bold 8.5pt monospace;letter-spacing:0.5pt">' + esc(kode) + '</div>' +
+      '<div style="font-size:6.5pt;color:#444">Bawa kartu ini ke gudang (cetak atau tunjukkan di HP). Scan saat serah terima. Berlaku 1 kali untuk BAST ini saja.</div></td>';
+  });
+  let isi = '';
+  for (let i = 0; i < kartu.length; i += 2) isi += '<tr>' + kartu.slice(i, i + 2).join('') + (i + 1 >= kartu.length ? '<td></td>' : '') + '</tr>';
+  const html = '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:10mm}body{font-family:Arial,sans-serif;margin:0}table{border-collapse:separate;border-spacing:4mm}</style></head><body>' +
+    '<div style="font-size:10pt;margin:0 4mm 2mm"><b>Kartu Pengambil — ' + esc(nomor) + '</b>. Gunting per kartu dan berikan ke setiap orang. Yang datang ke gudang men-scan kartunya masing-masing; jumlah kartu yang bisa di-scan = ' + daftar.length + ' orang.</div>' +
+    '<table>' + isi + '</table></body></html>';
+  return HtmlService.createHtmlOutput(html).getBlob().getAs('application/pdf').setName('Kartu Pengambil ' + String(nomor).replace(/[\\\/:*?"<>|]/g, '-') + '.pdf');
+}
+
+/** Simpan PDF kartu pengambil di Drive (cadangan link bila email tanpa lampiran). */
+function simpanKartuPdf_(blob) {
+  try {
+    const parent = lampiranFolder_();
+    const it = parent.getFoldersByName('Kartu Pengambil');
+    const folder = it.hasNext() ? it.next() : parent.createFolder('Kartu Pengambil');
+    const f = folder.createFile(blob);
+    try { f.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* kebijakan domain */ }
+    return f.getUrl();
+  } catch (e) { return ''; }
+}
+
+/** Admin: unduh ulang kartu pengambil dari menu Pengambilan Diwakilkan. */
+function kartuPengambilUnduh_(p) {
+  invalidate_();
+  const g = cariSerah_(p.nomor || p.kode);
+  if (!g || g.mod !== 'keluar') throw new Error('BAST tidak ditemukan.');
+  const blob = kartuPengambilPdf_(g.rows);
+  if (!blob) throw new Error('BAST ini bukan pengambilan diwakilkan.');
+  return { nama: blob.getName(), data: Utilities.base64Encode(blob.getBytes()) };
+}
+
+/* ===================== HAPUS LABEL (Admin) ===================== */
+const LABEL_DIHAPUS = 'Dihapus';
+function labelDihapus_(v) { return String(v || '').indexOf(LABEL_DIHAPUS) === 0; }
+/** Hapus label dari menu Label Barcode (barang & stok TIDAK terhapus). pulihkan = tampilkan lagi. */
+function labelHapus_(user, p) {
+  const kodes = (Array.isArray(p.kodes) ? p.kodes : []).map(String);
+  if (!kodes.length) return 0;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi.');
+  try {
+    const m = MODULES.master;
+    ensureHead_(m, sheet_(m.sheet));
+    invalidate_();
+    const now = fmtDT_(new Date());
+    let n = 0;
+    readAll_('master').forEach(function (r) {
+      if (kodes.indexOf(r.kode) < 0) return;
+      putRow_(m.sheet, r._row, { 'Label Dicetak': p.pulihkan ? '' : LABEL_DIHAPUS + ' ' + now + ' oleh ' + user.username });
+      n++;
+    });
+    invalidate_();
+    log_(user, p.pulihkan ? 'PULIHKAN LABEL' : 'HAPUS LABEL', 'master', n + ' label: ' + kodes.join(', ').slice(0, 300));
+    return n;
+  } finally { lock.releaseLock(); }
 }
 
 /** Batasi percobaan PIN: 6 kali salah per dokumen = dikunci 15 menit. */
@@ -814,12 +994,35 @@ function mandiriSelesai_(user, p) {
       throw new Error('Tidak bisa diambil: ' + blok.map(function (x) { return x.nama + ' (' + qc[x.kode].teks + ')'; }).join(', ') + '. Hubungi admin gudang.');
     }
   }
+  // Pengambilan diwakilkan: setiap orang yang datang men-scan kartu pengambilnya (min. 1, tidak boleh melebihi jumlah nama)
+  const datang = g0.mod === 'keluar' ? cekKartuPengambil_(g0, p.kartu) : [];
+  if (!admin && g0.mod === 'keluar' && pengambilDok_(g0.rows) && !datang.length) throw new Error('Scan kartu pengambil dulu (minimal 1 orang yang datang).');
   const wajibFoto = !admin || String(getSettings_().SERAH_WAJIB_SCAN || '').toLowerCase() === 'ya';
   if (wajibFoto && !(p.foto1 && p.foto1.data) && !aktif0.some(function (x) { return /^https:\/\//.test(String(x.lampiran || '')); })) {
     throw new Error(g0.mod === 'keluar' ? 'Foto Surat Perintah yang sudah ditandatangani Direktur/Kepala Biro wajib diunggah.' : 'Foto BAST wajib diunggah.');
   }
-  if (!admin && !(p.foto2 && p.foto2.data)) throw new Error(g0.mod === 'keluar' ? 'Foto BAST yang sudah Anda tandatangani wajib diunggah.' : 'Foto barang yang sudah ditaruh di gudang wajib diunggah.');
+  if (!admin && !(p.foto2 && p.foto2.data)) throw new Error(g0.mod === 'keluar' ? 'Foto BAST yang sudah ditandatangani petugas gudang dan Anda wajib diunggah.' : 'Foto barang yang sudah ditaruh di gudang wajib diunggah.');
+  // Foto barang wajib: pengambilan min. 3 foto barang; penyerahan foto "Barang di gudang" + min. 2 foto barang (total 3)
+  const nFotoBarang = (Array.isArray(p.fotoLain) ? p.fotoLain : []).filter(function (f) { return f && f.data; }).length;
+  const wajibFotoBarang = g0.mod === 'keluar' ? 3 : 2;
+  if (!admin && nFotoBarang < wajibFotoBarang) throw new Error(g0.mod === 'keluar'
+    ? 'Foto barang wajib minimal 3 (baru ' + nFotoBarang + '). Tekan "Tambah foto barang".'
+    : 'Foto barang wajib total 3: foto "Barang di gudang" + minimal 2 foto barang lagi (baru ' + nFotoBarang + '). Tekan "Tambah foto barang".');
   const kodeDok = kodeSerah_(g0.nomor, g0.mod);
+  // Sistem membaca barcode di foto (di HP): foto BAST wajib berbarcode BAST ini; foto Surat Perintah wajib berbarcode "SP-" + kode ini
+  const fotoBast = g0.mod === 'keluar' ? p.foto2 : p.foto1;
+  const fotoSp = g0.mod === 'keluar' ? p.foto1 : null;
+  const kodeBastFoto = String(p.bastBarcode || '').trim().toUpperCase();
+  const kodeSpFoto = String(p.spBarcode || '').trim().toUpperCase();
+  const ulang = ' Bila pesan ini terus muncul, tutup lalu buka ulang aplikasi.';
+  if (kodeDok && fotoBast && fotoBast.data && kodeBastFoto !== kodeDok.toUpperCase()) {
+    throw new Error(kodeBastFoto ? 'Foto BAST bukan BAST dokumen ini (terbaca ' + kodeBastFoto + ', seharusnya ' + kodeDok + '). Ambil ulang foto BAST yang benar.'
+      : 'Barcode di foto BAST belum terbaca. Ambil ulang foto BAST sampai barcode di kanan atas terlihat jelas.' + ulang);
+  }
+  if (kodeDok && fotoSp && fotoSp.data && kodeSpFoto !== ('SP-' + kodeDok).toUpperCase()) {
+    throw new Error(kodeSpFoto ? 'Foto Surat Perintah tidak sesuai (terbaca ' + kodeSpFoto + ', seharusnya SP-' + kodeDok + '). Ambil ulang foto Surat Perintah yang benar.'
+      : 'Barcode di foto Surat Perintah belum terbaca. Ambil ulang foto Surat Perintah sampai barcode di kanan atas terlihat jelas.' + ulang);
+  }
   const url1 = simpanFotoSerah_(p.foto1, kodeDok + (g0.mod === 'keluar' ? ' - Surat Perintah' : ' - BAST') + ' - ' + (g0.rows[0].pic || ''));
   const url2 = simpanFotoSerah_(p.foto2, kodeDok + (g0.mod === 'keluar' ? ' - BAST' : ' - Barang') + ' - ' + (g0.rows[0].pic || ''));
   // Foto barang tambahan (boleh lebih dari satu, maks. 8)
@@ -838,9 +1041,12 @@ function mandiriSelesai_(user, p) {
     ensureHead_(m, sheet_(m.sheet));
     const hariIni = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
     const jam = Utilities.formatDate(new Date(), tz_(), 'HH:mm');
-    const oleh = admin ? user.username : (MANDIRI + ' — ' + String(g.rows[0].pic || 'pengisi form').slice(0, 60));
+    const namaDatang = datang.map(function (o) { return o.nama; }).join(', ');
+    const oleh = admin ? user.username : (MANDIRI + ' — ' + String(namaDatang || g.rows[0].pic || 'pengisi form').slice(0, 60));
     const bukti = [url1 ? (g.mod === 'keluar' ? 'foto Surat Perintah: ' : 'foto BAST: ') + url1 : '', url2 ? (g.mod === 'keluar' ? 'foto BAST: ' : 'foto barang: ') + url2 : '',
-      urlLain.length ? 'foto barang lain: ' + urlLain.join(' ') : ''].filter(String).join(' · ');
+      urlLain.length ? 'foto barang lain: ' + urlLain.join(' ') : '',
+      datang.length ? 'kartu pengambil di-scan: ' + namaDatang + ' (' + datang.length + ' dari ' + pengambilDok_(g.rows).length + ' orang)' : '',
+      (fotoBast && fotoBast.data ? 'barcode foto BAST cocok' : '') + (fotoSp && fotoSp.data ? ', barcode foto Surat Perintah cocok' : '')].filter(String).join(' · ');
     aktif.forEach(function (x) {
       const o = { 'Status Serah Terima': S.ok, 'Tanggal Serah Terima': toDate_(hariIni), 'Dikonfirmasi Oleh': oleh };
       const lampBast = g.mod === 'keluar' ? url2 : url1;
@@ -1063,7 +1269,7 @@ function kepalaDokumen_(doc, kode, pakaiLampiran, tanda) {
     p.editAsText().setFontSize(8).setBold(true);
   };
   const lebar = tandaBaris.length ? 150 : 128; // pt ≈ 45–53 mm: mudah dipindai kamera HP
-  const g = kode ? barcodePng_(kode, ['KODE SERAH TERIMA: ' + kode].concat(tandaBaris)) : null;
+  const g = kode ? barcodePng_(kode, [(/^SP-/.test(String(kode)) ? 'KODE SURAT PERINTAH: ' : 'KODE SERAH TERIMA: ') + kode].concat(tandaBaris)) : null;
   const tinggi = g ? Math.round(lebar * g.h / g.w) : 0;
   const iL = cariParagrafAtas_(body, /^\s*Lampiran\s+I+\s+Internal\s+Memo/i, 4);
   if (!pakaiLampiran && iL >= 0) {

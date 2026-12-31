@@ -528,14 +528,22 @@ function fpKirimDokumen_(mod, ids, email) {
     const bast = dokumenPdf_(dokumenData_(mod, rows, 'bast', st), namaDokumen_(mod, 'bast', nomor));
     links.push({ nama: 'Berita Acara Serah Terima (BAST)', url: simpanDokumenPdf_(mod, ids, 'bast', bast) });
     files.push(bast);
+    // Pengambilan diwakilkan: kartu pengambil berbarcode (satu per orang)
+    if (!masuk && typeof kartuPengambilPdf_ === 'function') {
+      const kartu = kartuPengambilPdf_(rows);
+      if (kartu) { files.push(kartu); links.push({ nama: 'Kartu Pengambil', url: simpanKartuPdf_(kartu) }); }
+    }
 
     if (email) {
       const inst = st.INSTANSI || APP_NAME;
+      const wakil = !masuk && typeof pengambilDok_ === 'function' ? pengambilDok_(rows) : null; // pengambilan diwakilkan
       const daftar = rows.map(function (x) { return '<li>' + fpEsc_(x.nama) + ' — ' + fpEsc_(x.qty) + ' ' + fpEsc_(x.satuan) + '</li>'; }).join('');
       const pesan = {
         to: email, name: 'Gudang ' + inst, attachments: files,
-        subject: (masuk ? 'BAST Barang Masuk ' : 'Surat Perintah & BAST Pengambilan Barang ') + nomor,
-        htmlBody: '<p>Yth. ' + fpEsc_(r.pic || 'Bapak/Ibu') + ',</p>' +
+        subject: (masuk ? 'BAST Barang Masuk ' : 'Surat Perintah & BAST Pengambilan Barang ' + (wakil ? '(Diwakilkan) ' : '')) + nomor,
+        htmlBody: '<p>Yth. ' + fpEsc_(wakil ? wakil[0].nama : (r.pic || 'Bapak/Ibu')) + ',</p>' +
+          (wakil ? '<p>Pengambil yang ditunjuk: <b>' + wakil.slice(1).map(function (o) { return fpEsc_(o.nama); }).join(', ') + '</b>' +
+            ' (' + fpEsc_(r.picJabatan || '') + ', ' + (r.keperluan === 'Kebutuhan pribadi (dibawa pulang)' ? 'dipakai sendiri' : 'untuk didistribusikan' + (r.tujuan ? ' ke ' + fpEsc_(r.tujuan) : '')) + '). Anda dan setiap pengambil mendapat <b>Kartu Pengambil</b> (terlampir, ' + wakil.length + ' kartu).</p>' : '') +
           '<p>Data ' + (masuk ? 'barang masuk' : 'pengambilan barang') + ' sudah tercatat di gudang dengan No. BAST/FPB <b>' + fpEsc_(nomor) + '</b>' +
           (!masuk && r.noSppb ? ' (No. Surat Perintah Pengambilan Barang <b>' + fpEsc_(r.noSppb) + '</b>)' : '') + ':</p>' +
           '<ul>' + daftar + '</ul>' +
@@ -612,7 +620,10 @@ function fpTeksSerah_(mod, rows) {
     ? '<p style="margin:0 0 6px"><b>Sebelum berangkat ke gudang, siapkan:</b></p><ul style="margin:0 0 8px;padding-left:20px">' +
       li('<b>Surat Perintah Pengambilan Barang</b> — dicetak dan <b>sudah ditandatangani</b> Direktur/Kepala Biro' + (r.sppbNama ? ' (' + fpEsc_(r.sppbNama) + ')' : '') + '.') +
       li('<b>BAST</b> — dicetak 2 (dua) rangkap dan Anda tandatangani sebagai PIHAK KEDUA.') +
-      li('HP dengan kamera dan email ini (untuk PIN).') + '</ul>'
+      li('HP dengan kamera dan email ini (untuk PIN).') +
+      (typeof pengambilDok_ === 'function' && pengambilDok_(rows)
+        ? li('<b>Kartu Pengambil</b> (terlampir, satu kartu per orang): bagikan ke setiap nama. Setiap orang yang datang <b>men-scan kartunya</b> di gudang; kartu hanya bisa di-scan sebanyak jumlah nama (' + pengambilDok_(rows).length + ' orang), lebih dari itu ditolak sistem.')
+        : '') + '</ul>'
     : '<p style="margin:0 0 6px"><b>Sebelum menaruh barang di gudang, siapkan:</b></p><ul style="margin:0 0 8px;padding-left:20px">' +
       li('<b>Label barcode</b> setiap barang: buka BARDANG → <b>Ambil / Serah Barang</b> → ketik kode <b>' + fpEsc_(kode) + '</b> + PIN → <b>Cetak label</b>, lalu tempel di setiap dus/barang.') +
       li('<b>BAST</b> — dicetak 2 (dua) rangkap dan Anda tandatangani sebagai PIHAK PERTAMA.') + '</ul>';
@@ -620,6 +631,7 @@ function fpTeksSerah_(mod, rows) {
     li('Buka BARDANG di HP' + (url ? ' (<a href="' + url + '">' + url + '</a>)' : '') + ' → tombol <b>Ambil / Serah Barang</b>.') +
     li('Scan barcode <b>Kode serah terima ' + fpEsc_(kode) + '</b> di kanan atas BAST, lalu masukkan PIN.') +
     li('Scan label setiap barang yang ' + (mod === 'keluar' ? 'Anda ambil' : 'Anda taruh') + '.') +
+    (mod === 'keluar' && typeof pengambilDok_ === 'function' && pengambilDok_(rows) ? li('<b>Setiap orang yang datang men-scan Kartu Pengambil</b> miliknya.') : '') +
     li(mod === 'keluar' ? 'Foto Surat Perintah yang sudah ditandatangani dan foto BAST, lalu <b>Kirim</b>.' : 'Foto BAST dan foto barang di gudang, lalu <b>Kirim</b>.') +
     li('Tinggalkan 1 rangkap BAST' + (mod === 'keluar' ? ' dan Surat Perintah asli' : '') + ' di <b>kotak dokumen gudang</b>.') + '</ol>';
   return '<div style="border:2px solid #13704F;border-radius:8px;padding:10px 14px;margin:12px 0;background:#F1F8F4">' + siap + langkah +

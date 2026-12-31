@@ -37,6 +37,8 @@ function dokumenData_(mod, rows, jenis, st, arah) {
     return {
       jenis: 'sppb',
       nomor: s(r.noSppb) || s(r.noFpb), // No. Surat Perintah diisi user (data lama: No. BAST/FPB)
+      // Barcode Surat Perintah = "SP-" + kode serah terima, agar sistem bisa membedakannya dari BAST saat difoto
+      kodeAmbil: ambil(r.noFpb, 'BK') ? 'SP-' + ambil(r.noFpb, 'BK') : '',
       pemberi: { nama: s(r.sppbNama), biro: s(r.sppbBiro) },
       penerima: { nama: s(r.pic), nia: s(r.picNia), jabatan: s(r.picJabatan), telp: s(r.picTelp) },
       tanggal: s(r.tanggal),
@@ -174,7 +176,7 @@ function dokumenParts_(d) {
       for (var bi = 0; bi < pl.length; bi++) { var bw = Number(pl.charAt(bi)); if (bi % 2 === 0) bd += 'M' + bx + ' 0h' + bw + 'v40h-' + bw + 'z'; bx += bw; }
       bars = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bt + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" style="display:block;width:42mm;height:9mm"><path d="' + bd + '" fill="#000"/></svg>';
     }
-    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div>' +
+    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">' + (/^SP-/.test(str(d.kodeAmbil)) ? 'Kode surat perintah' : 'Kode serah terima') + ': <b>' + esc(d.kodeAmbil) + '</b></div>' +
       (str(d.tanda) ? '<div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div>' : '') + '</div>';
   } else if (str(d.tanda)) {
     bc = '<div class="dk-bc"><div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div></div>';

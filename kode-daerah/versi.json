@@ -1,16 +1,15 @@
 {
-  "versi": "2026.12.10",
-  "tanggal": "10 Desember 2026",
+  "versi": "2026.12.31",
+  "tanggal": "31 Desember 2026",
   "catatan": [
-    "Formulir BARDANG tanpa Google Form: isian langsung tercatat otomatis (tanpa persetujuan Admin), PDF dikirim ke email pengisi",
-    "Menu Isian Formulir: riwayat isian, link formulir siap salin, atur pertanyaan & pilihan sendiri, pertanyaan tambahan",
-    "Antrian otomatis setiap 10 menit untuk isian yang tertunda karena server sibuk dan email PDF yang gagal",
-    "Admin daerah bisa mengubah kode nomor BAST (masuk, keluar, non-persediaan) dengan pemeriksaan agar tidak bertabrakan",
-    "Admin daerah bisa membuat salinan template BAST & Surat Perintah untuk disesuaikan",
-    "Daerah baru langsung mendapat spreadsheet & folder Drive sendiri yang dibagikan ke email admin daerah",
-    "Daerah: formulir bisa diisi dengan email apa pun (Gmail, dll.). Di Pengaturan → Email/domain, isi * untuk membolehkan semua email",
-    "Pengaman data: PIN serah terima per gudang, pemeriksaan pemisahan data, anti kiriman ganda",
-    "Setelah mengganti file, jalankan cekDaerah sekali dari editor untuk memasang trigger antrian formulir"
+    "Tampilan di HP diperbaiki: jendela/popup bisa digeser dan tidak terpotong",
+    "Cetak BAST, Surat Perintah, dan laporan rapi: tanda tangan tidak menimpa tabel",
+    "Serah terima: foto Surat Perintah dan BAST dibaca otomatis dari barcode, dokumen lain ditolak. Wajib minimal 3 foto barang",
+    "Surat Perintah urgent bernomor otomatis (SPPB-URGENT/001/bulan/tahun)",
+    "Formulir Pengambilan Diwakilkan: diisi staf untuk pimpinan, relawan, outsourcing, atau non-staf, untuk dipakai sendiri atau didistribusikan",
+    "Kartu Pengambil berbarcode untuk setiap nama, discan di gudang dan tidak bisa melebihi jumlah nama",
+    "Menu baru Pengambilan Diwakilkan, tombol Hapus di Label Barcode (admin), tombol Isian Formulir dibuat kecil dan bisa digeser",
+    "Panduan pengguna diperbarui, nama pengembang di halaman depan pindah ke bawah, link Apps Script cadangan di Pengaturan"
   ],
   "file": [
     {
@@ -55,6 +54,14 @@
     },
     {
       "nama": "QC.gs",
+      "baru": false
+    },
+    {
+      "nama": "Style.html",
+      "baru": false
+    },
+    {
+      "nama": "Dokumen.gs",
       "baru": false
     }
   ]

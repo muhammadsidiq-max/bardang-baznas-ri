@@ -17,7 +17,7 @@
 const SPREADSHEET_ID = '1JrYIyAO3QMq1Me5S2BmIbzOxrqLjtku1uhIsnZODrO0';
 const APP_NAME = 'BARDANG BAZNAS RI';
 // Versi kode. Naikkan setiap menerbitkan pembaruan untuk BAZNAS daerah (lihat Pembaruan.gs).
-const BARDANG_VERSI = '2026.12.10';
+const BARDANG_VERSI = '2026.12.31';
 // Identitas pengembang: ditampilkan di aplikasi dan diperiksa setiap kali aplikasi dipakai.
 const APP_CREDIT = 'Developed by Muhamad Akbar Sidiq NIA: 15110060 | November 2026';
 const APP_CREDIT_SIG = 'b17b094dbeb0148e7e33fc996ce941ca8361b6cb39730afe62cd4a13aba1c537';
@@ -694,7 +694,7 @@ function api(token, action, p) {
     }
     if (action === 'publicDashboard') {
       if (!PUBLIC_DASHBOARD) throw new Error('PUBLIC_DISABLED');
-      return ok_({ dashboard: getDashboard_(), instansi: getSettings_().INSTANSI, credit: APP_CREDIT, linkKamera: linkKamera_() });
+      return ok_({ dashboard: getDashboard_(), instansi: getSettings_().INSTANSI, credit: APP_CREDIT, linkKamera: linkKamera_(), linkApps: urlAplikasi_() });
     }
     const user = auth_(token);
     // Akun daerah bekerja di spreadsheet daerahnya sendiri; akun pusat selalu di spreadsheet pusat
@@ -712,7 +712,7 @@ function api(token, action, p) {
         return ok_({ user: Object.assign({}, user, { pusat: !daerah && bardangPusat_(),
           // Masih memakai password sementara dari pusat → aplikasi meminta ganti password
           wajibGantiPassword: !!(daerah && typeof pwSementara_ === 'function' && (pwSementara_(daerah) || {}).u === user.username) }), credit: APP_CREDIT, schema: publicSchema_(), refs: getRefs_(), settings: getSettings_(),
-        formUrl: !daerah && typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', linkKamera: linkKamera_() });
+        formUrl: !daerah && typeof googleFormUrl_ === 'function' ? googleFormUrl_() : '', linkKamera: linkKamera_(), linkApps: urlAplikasi_() });
       case 'refs': return ok_(getRefs_());
       // Barcode, scan barang keluar, label, dan QC (QC.gs)
       case 'qcInfo': wajibQC_(); return ok_(qcPublik_());
@@ -724,6 +724,8 @@ function api(token, action, p) {
       case 'serahCek': need_(user, CAN_WRITE); wajibQC_(); return ok_(serahCek_(user, p));
       case 'labelData': wajibQC_(); return ok_(labelData_());
       case 'labelTandai': need_(user, CAN_WRITE); wajibQC_(); return ok_(labelTandai_(user, p));
+      case 'labelHapus': need_(user, ['Admin']); wajibQC_(); return ok_(labelHapus_(user, p));
+      case 'kartuPengambil': need_(user, ['Admin']); wajibQC_(); return ok_(kartuPengambilUnduh_(p));
       case 'ujiQC': need_(user, ['Admin']); wajibQC_(); return ok_(kirimInfoQC_(true));
       case 'list': return ok_(listModule_(p.module));
       case 'save': need_(user, CAN_WRITE); return ok_(saveRecord_(user, p.module, p.record || {}));
@@ -1833,15 +1835,20 @@ function nomorBerikut_(fmt, used, iso, alts) {
  */
 function nomorOtomatis_(mod, f, rec, ex, input) {
   if (ex && ex[f.key]) { rec[f.key] = ex[f.key]; return; }
-  const fmt = String(getSettings_()[f.formatKey] || SETTING_DEFAULTS[f.formatKey]).trim();
+  const fmtUtama = String(getSettings_()[f.formatKey] || SETTING_DEFAULTS[f.formatKey]).trim();
+  // Barang keluar keperluan pribadi (Formulir Pengambilan Diwakilkan): kode BKP, nomor urut tetap satu urutan dengan BK
+  // sehingga tidak pernah ada nomor / kode serah terima yang sama.
+  const fmtPribadi = f.formatKey === 'NO_KELUAR_FORMAT' && typeof formatBastPribadi_ === 'function' ? formatBastPribadi_(fmtUtama) : '';
+  const pribadi = !!fmtPribadi && typeof bastPribadi_ === 'function' && bastPribadi_(input);
+  const fmt = pribadi ? fmtPribadi : fmtUtama;
   const pakai = String(input[f.key + '__pakai'] || '').trim();
   if (pakai) {
-    if (!nomorPola_(fmt).re.test(pakai)) throw new Error('Nomor ' + pakai + ' tidak sesuai format.');
+    if (!nomorPola_(fmtUtama).re.test(pakai) && !(fmtPribadi && nomorPola_(fmtPribadi).re.test(pakai))) throw new Error('Nomor ' + pakai + ' tidak sesuai format.');
     rec[f.key] = pakai;
     return;
   }
   const iso = rec[f.dateKey] || Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
-  rec[f.key] = nomorBerikut_(fmt, readAll_(mod).map(function (r) { return r[f.key]; }), iso, [].concat(f.legacyFormat || []));
+  rec[f.key] = nomorBerikut_(fmt, readAll_(mod).map(function (r) { return r[f.key]; }), iso, [fmtUtama, fmtPribadi].concat(f.legacyFormat || []));
 }
 
 /**

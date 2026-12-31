@@ -91,6 +91,28 @@
 #toast-root { bottom: 120px; }
 @media (max-width: 600px) { .tb-pintas { right: 12px; bottom: 12px; } .tb-pintas button { padding: 8px 12px; font-size: 13px; } }
 @media print { .tb-pintas { display: none !important; } }
+/* Tombol cepat bisa digeser (mouse atau jari) */
+.tb-pintas { touch-action: none; user-select: none; -webkit-user-select: none; }
+.tb-pintas button { cursor: grab; touch-action: none; }
+.tb-pintas.tb-geser button { cursor: grabbing; }
+.tb-pintas .tb-p-grip { align-self: center; width: 44px; height: 14px; border-radius: 999px; background: rgba(14,77,54,.18);
+  display: grid; place-items: center; cursor: grab; }
+.tb-pintas .tb-p-grip::before { content: ''; width: 22px; height: 3px; border-radius: 3px; background: rgba(14,77,54,.55); box-shadow: 0 -5px 0 rgba(14,77,54,0), 0 5px 0 rgba(14,77,54,0); }
+.tb-pintas[data-dipindah="1"] { right: auto !important; bottom: auto !important; }
+
+/* Keterangan pengembang di bawah halaman sebelum login */
+.public-foot { margin-top: auto; padding: 18px 16px 24px; display: flex; justify-content: center; }
+.login-foot { margin-top: 22px; display: flex; justify-content: center; }
+.public-foot .credit-pill, .login-foot .credit-pill { max-width: 100%; }
+@media print { .public-foot, .login-foot { display: none !important; } }
+/* Tombol Isian Formulir dibuat kecil agar tidak menutupi layar */
+.tb-pintas { right: 14px; bottom: 14px; }
+.tb-pintas button.tb-p-isian { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: 12px; line-height: 1.2;
+  text-decoration: none; border-radius: 999px; box-shadow: 0 3px 10px rgba(14,77,54,.22); opacity: .92; }
+.tb-pintas button.tb-p-isian:hover { opacity: 1; }
+.tb-pintas button.tb-p-isian svg { width: 14px; height: 14px; }
+.tb-pintas button.tb-p-isian small { margin-left: 2px; padding: 0 6px; font-size: 10.5px; }
+@media (max-width: 600px) { .tb-pintas { right: 10px; bottom: 10px; } .tb-pintas button.tb-p-isian { padding: 6px 8px; } .tb-pintas .tb-p-teks { display: none; } }
 </style>
 <script>
 /*
@@ -178,15 +200,74 @@ function tombolPintas() {
   if (lama) lama.remove();
   if (!S.user || S.user.role !== 'Admin') return;
   const box = h('div', { class: 'tb-pintas no-print', id: 'tb-pintas' });
-  if (S.user.pusat && !S.user.daerah) box.appendChild(h('button', { type: 'button', class: 'tb-p-daerah', onclick: () => go('daerah') }, 'Daerah'));
-  const isian = h('button', { type: 'button', class: 'tb-p-isian', onclick: () => go('isian') }, 'Isian Formulir');
+  // Hanya tombol kecil Isian Formulir (menu Daerah tetap ada di menu samping). Bisa digeser; klik dua kali = kembali ke pojok.
+  const isian = h('button', { type: 'button', class: 'tb-p-isian', title: 'Isian Formulir (tekan lalu geser untuk memindahkan)', 'aria-label': 'Isian Formulir', onclick: () => go('isian') },
+    icon('inbox'), h('span', { class: 'tb-p-teks' }, 'Isian'));
   box.appendChild(isian);
   document.body.appendChild(box);
+  bisaDigeser(box, 'bardang_pintas_posisi');
   // Jumlah isian yang masih menunggu (diproses ulang otomatis)
   call('isianList').then(d => {
     const n = (d.items || []).filter(x => x.status === 'Menunggu').length;
     if (n && isian.isConnected) isian.appendChild(h('small', null, String(n)));
   }).catch(() => { /* abaikan */ });
+}
+
+/**
+ * Buat elemen fixed bisa digeser dengan mouse (laptop) atau jari (HP/tablet). Posisi diingat di perangkat ini.
+ * Ketukan/klik biasa tetap berfungsi; klik hanya dibatalkan bila tombol benar-benar digeser (> 6 px).
+ */
+function bisaDigeser(el, kunci) {
+  const simpan = p => { try { localStorage.setItem(kunci, JSON.stringify(p)); } catch (e) { /* abaikan */ } };
+  const jepit = (x, y) => {
+    const w = el.offsetWidth, hh = el.offsetHeight, m = 6;
+    return { x: Math.min(Math.max(m, x), Math.max(m, window.innerWidth - w - m)), y: Math.min(Math.max(m, y), Math.max(m, window.innerHeight - hh - m)) };
+  };
+  const pasang = (x, y) => { const p = jepit(x, y); el.dataset.dipindah = '1'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; return p; };
+  // Posisi tersimpan (disimpan sebagai persen layar agar tetap pas saat HP diputar)
+  try {
+    const p = JSON.parse(localStorage.getItem(kunci) || 'null');
+    if (p && isFinite(p.px) && isFinite(p.py)) requestAnimationFrame(() => pasang(p.px * window.innerWidth, p.py * window.innerHeight));
+  } catch (e) { /* abaikan */ }
+  let awal = null, digeser = false;
+  el.addEventListener('pointerdown', e => {
+    if (e.button != null && e.button !== 0) return;
+    const r = el.getBoundingClientRect();
+    awal = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, id: e.pointerId };
+    digeser = false;
+  });
+  // Gerakan didengar di window: mouse yang cepat bisa keluar dari tombol sebelum tertangkap
+  window.addEventListener('pointermove', e => {
+    if (!awal || e.pointerId !== awal.id || !el.isConnected) return;
+    const dx = e.clientX - awal.x, dy = e.clientY - awal.y;
+    if (!digeser && Math.abs(dx) + Math.abs(dy) < 6) return;
+    if (!digeser) { digeser = true; el.classList.add('tb-geser'); try { el.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ } }
+    e.preventDefault();
+    pasang(awal.l + dx, awal.t + dy);
+  });
+  const selesai = e => {
+    if (!awal || (e && e.pointerId !== awal.id)) return;
+    awal = null;
+    el.classList.remove('tb-geser');
+    if (digeser) {
+      const r = el.getBoundingClientRect();
+      simpan({ px: r.left / window.innerWidth, py: r.top / window.innerHeight });
+    }
+  };
+  window.addEventListener('pointerup', selesai);
+  window.addEventListener('pointercancel', selesai);
+  // Klik setelah menggeser tidak membuka menu
+  el.addEventListener('click', e => { if (digeser) { e.stopPropagation(); e.preventDefault(); digeser = false; } }, true);
+  // Klik dua kali: kembali ke pojok kanan bawah
+  el.addEventListener('dblclick', () => {
+    try { localStorage.removeItem(kunci); } catch (e) { /* abaikan */ }
+    delete el.dataset.dipindah; el.style.left = ''; el.style.top = '';
+  });
+  window.addEventListener('resize', () => {
+    if (!el.isConnected || el.dataset.dipindah !== '1') return;
+    const r = el.getBoundingClientRect();
+    pasang(r.left, r.top);
+  });
 }
 
 async function salinTeks(teks, pesan) {
@@ -655,10 +736,11 @@ async function renderFormulir(jenis) {
   const isi = h('section', { class: 'view tb-fm-view' }, loadingBlock('Memuat formulir…'));
   const inst = h('span', { class: 'public-inst' });
   root.appendChild(h('div', { class: 'public' },
-    h('header', { class: 'public-top' }, logoCard('sm'), brandEl(), inst, creditEl('dark'),
+    h('header', { class: 'public-top' }, logoCard('sm'), brandEl(), inst,
       h('div', { class: 'public-btns' },
         h('button', { type: 'button', class: 'btn public-login', onclick: keluarFormulir }, icon('grid'), 'Beranda'))),
-    isi));
+    isi,
+    h('footer', { class: 'public-foot' }, creditEl('light'))));
   let info;
   try { info = await call('formulirInfo', { jenis: jenis }); }
   catch (e) { clear(isi).appendChild(errorBlock(e.message, () => renderFormulir(jenis))); return; }
@@ -691,7 +773,7 @@ function kontrolFormulir(q, key) {
     return String(input.value || '').trim();
   };
   const el = h('div', { class: 'field' + (q.type === 'paragraph' || q.type === 'list' ? ' wide' : '') },
-    h('label', { for: id }, q.title, q.wajib ? h('span', { class: 'tb-req' }, ' *') : null),
+    h('label', { for: id }, q.title, (q.wajib || q.wajibTampil) ? h('span', { class: 'tb-req' }, ' *') : null),
     input, lain, q.help ? h('div', { class: 'hint' }, q.help) : null);
   return { el: el, ambil: ambil, input: input, q: q, key: key };
 }
@@ -734,6 +816,19 @@ function gambarFormulir(isi, info) {
   });
 
   if (info.lampiran && !grid.contains(fileEl)) grid.appendChild(fileEl);
+
+  // Pertanyaan bersyarat (q.jika = { key, sama }): tampil hanya bila jawaban pertanyaan lain sesuai
+  kontrol.filter(k => k.q.jika && k.q.jika.key).forEach(k => {
+    const induk = kontrol.find(x => x.key === k.q.jika.key);
+    if (!induk) return;
+    const atur = () => {
+      const tampil = induk.ambil() === k.q.jika.sama;
+      k.el.classList.toggle('hidden', !tampil);
+    };
+    induk.input.addEventListener('change', atur);
+    induk.input.addEventListener('input', atur);
+    atur();
+  });
 
   // Jenis barang lain dari donatur yang sama (Barang Masuk persediaan)
   const blokLain = [];
@@ -786,7 +881,7 @@ function gambarFormulir(isi, info) {
       for (const k of aktif) {
         const val = k.ambil();
         a[k.key] = val;
-        if (k.q.wajib && !val) { tampilErr(k.q.title + ' wajib diisi.', k.input); return; }
+        if ((k.q.wajib || k.q.wajibTampil) && !val) { tampilErr(k.q.title + ' wajib diisi.', k.input); return; }
       }
       // Barang 2–5: jumlah wajib bila barangnya dipilih
       for (const k of aktif) {

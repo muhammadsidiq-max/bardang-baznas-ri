@@ -40,7 +40,11 @@ const FORMULIR_WEB = {
   'titipan-masuk': { kind: 'titipan', arah: 'masuk', grup: 'Barang Non-Persediaan', judul: 'Barang Non-Persediaan Masuk', judulPendek: 'Formulir Titipan Masuk',
     ket: 'Menitipkan / menyimpan barang non-persediaan di gudang.' },
   'titipan-keluar': { kind: 'titipan', arah: 'keluar', grup: 'Barang Non-Persediaan', judul: 'Pengambilan Barang Non-Persediaan', judulPendek: 'Formulir Titipan Keluar',
-    ket: 'Mengambil kembali barang non-persediaan dari gudang, dengan Surat Perintah.' }
+    ket: 'Mengambil kembali barang non-persediaan dari gudang, dengan Surat Perintah.' },
+  // Pengambilan diwakilkan: diisi staf ber-email @baznas.go.id. Dua tujuan: dipakai sendiri (dibawa pulang) atau
+  // penunjukan pengambil untuk didistribusikan. khusus: link hanya ada di menu admin "Pengambilan Diwakilkan".
+  'diwakilkan-keluar': { kind: 'persediaan', arah: 'keluar', relawan: true, khusus: true, grup: 'Diwakilkan', judul: 'Pengambilan Diwakilkan', judulPendek: 'Formulir Diwakilkan',
+    ket: 'Diisi staf (email @baznas.go.id) untuk menunjuk / mengambilkan barang: untuk dipakai sendiri (dibawa pulang) atau untuk didistribusikan. Bisa untuk pimpinan, deputi, sestama, direktur, kadiv, relawan, outsourcing, atau non-staf.' }
 };
 
 /* ===================== DEFINISI PERTANYAAN (sama dengan Google Form) ===================== */
@@ -53,6 +57,7 @@ function formulirCfg_(jenis) {
 }
 
 function formulirPertanyaan_(f) {
+  if (f.relawan) return fpRelawanQuestions_();
   if (f.kind === 'persediaan') return f.arah === 'masuk' ? FP_MASUK : fpKeluarQuestions_();
   return f.arah === 'masuk' ? FORM_MASUK : FORM_KELUAR;
 }
@@ -71,7 +76,8 @@ function formulirSpec_(f, q, barang) {
   if (q.type === 'choice') opsi = q.opsiAtur || q.options || (q.pilihan ? pilihan_(q.pilihan) : optionsOf_(q.from));
   else if (q.type === 'dropdown') opsi = (q.opsiAtur || pilihan_(q.pilihan)).concat(q.lainnya ? ['Lainnya'] : []);
   else if (q.type === 'list') opsi = barang || [];
-  return { key: q.key, title: q.title, type: q.type, help: q.help || '', wajib: formulirWajib_(f, q), opsi: opsi, other: !!q.other };
+  return { key: q.key, title: q.title, type: q.type, help: q.help || '', wajib: formulirWajib_(f, q), opsi: opsi, other: !!q.other,
+    jika: q.jika || null, wajibTampil: !!q.wajibTampil };
 }
 
 function formulirBarang_(f) {
@@ -87,12 +93,12 @@ function emailLoginFormulir_() {
 }
 
 /** Link empat Formulir BARDANG (pusat, atau daerah yang sedang dibuka). Bentuknya sama dengan link Google Form. */
-function linkFormulirWeb_() {
+function linkFormulirWeb_(ikutKhusus) {
   let base = '';
   try { base = ScriptApp.getService().getUrl() || ''; } catch (e) { base = ''; }
   if (!base) return [];
   const d = daerahAktif_() ? '&d=' + encodeURIComponent(daerahAktif_()) : '';
-  return Object.keys(FORMULIR_WEB).map(function (j) {
+  return Object.keys(FORMULIR_WEB).filter(function (j) { return ikutKhusus || !FORMULIR_WEB[j].khusus; }).map(function (j) {
     const f = FORMULIR_WEB[j];
     return { jenis: j, grup: f.grup, judul: f.judul, ket: f.ket, arah: f.arah, url: base + '?formulir=' + j + d };
   });
@@ -175,6 +181,114 @@ function formulirBersihkan_(f, masukan, jenis) {
   return a;
 }
 
+/* ===================== FORMULIR DIWAKILKAN (diisi staf penanggung jawab) ===================== */
+/**
+ * Pengambilan barang oleh pengambil NON-PEGAWAI yang tidak punya email kantor / NIA:
+ * relawan (mis. Ramadan), outsourcing, atau non-staf. Diisi STAF (email kantor) atas nama mereka, 1–10 nama.
+ * Diproses persis seperti Barang Keluar (No. BAST, Surat Perintah, BAST, kode serah terima, PIN, foto, stok):
+ * dokumen tidak berubah, hanya pertanyaan formulirnya yang berbeda. Formulir Barang Keluar pegawai tidak berubah.
+ * Link: <link aplikasi>?formulir=diwakilkan-keluar (ada di menu Isian Formulir; tidak tampil di tombol Formulir halaman depan pusat).
+ */
+const RELAWAN_MAKS = 10;
+// Pejabat: barang diambilkan stafnya. Non-pegawai: siapa pun dari daftar nama boleh datang ke gudang.
+const JENIS_PEJABAT = ['Pimpinan', 'Deputi I', 'Deputi II', 'Deputi III', 'Deputi IV', 'Sestama', 'Direktur', 'Kadiv'];
+const JENIS_NONPEGAWAI = ['Relawan', 'Outsourcing', 'Non-staf'];
+const JENIS_PENGAMBIL = JENIS_PEJABAT.concat(JENIS_NONPEGAWAI);
+const KEPERLUAN_PRIBADI = 'Kebutuhan pribadi (dibawa pulang)';
+const TUJUAN_PRIBADI = 'Dipakai sendiri (dibawa pulang)';
+const TUJUAN_DISTRIBUSI = 'Didistribusikan (penunjukan pengambil)';
+const FORMAT_SP_WAKIL = 'SPPB-WAKIL/{no}/{bulan}/{tahun}';
+// Nomor otomatis pengambilan pribadi, dibedakan dari nomor biasa:
+//   Surat Perintah : SPPB-PRIBADI/001/III/2027 (urutan sendiri, mulai 001 setiap tahun)
+//   BAST           : BA-DURT/045/BKP/III/2027  (BKP = Barang Keluar Pribadi; nomor urut bersambung dengan BK)
+const FORMAT_SP_PRIBADI = 'SPPB-PRIBADI/{no}/{bulan}/{tahun}';
+function formatBastPribadi_(fmt) {
+  fmt = String(fmt || '');
+  if (fmt.indexOf('/BK/') >= 0) return fmt.replace('/BK/', '/BKP/');
+  return fmt.indexOf('{no}') >= 0 ? fmt.replace('{no}', '{no}/BKP') : '';
+}
+/** Dipanggil Code.gs saat membuat No. BAST Keluar: true bila transaksi ini pengambilan pribadi. */
+function bastPribadi_(input) { return !!input && String(input.keperluan || '').trim() === KEPERLUAN_PRIBADI; }
+function nomorSpPribadi_(tanggal) { return nomorSpOtomatis_(tanggal, FORMAT_SP_PRIBADI, 'SP_PRIBADI_SEQ_', /PRIBADI\/(\d+)\/[IVX]+\/(\d{4})/i); }
+function nomorSpWakil_(tanggal) { return nomorSpOtomatis_(tanggal, FORMAT_SP_WAKIL, 'SP_WAKIL_SEQ_', /WAKIL\/(\d+)\/[IVX]+\/(\d{4})/i); }
+function nomorSpOtomatis_(tanggal, format, kunci, pola) {
+  const t0 = String(tanggal || '');
+  const iso = /^\d{4}-\d{2}-\d{2}/.test(t0) ? t0.slice(0, 10) : Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  const th = iso.slice(0, 4), bl = Number(iso.slice(5, 7));
+  const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const props = PropertiesService.getScriptProperties(), key = kunci + th;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Server sedang sibuk, coba lagi.');
+  try {
+    // Penghitung + nomor yang sudah ada di Barang Keluar (nomor tidak pernah dipakai ulang)
+    let max = Number(props.getProperty(key) || 0) || 0;
+    readAll_('keluar').forEach(function (r) {
+      const m = String(r.noSppb || '').match(pola);
+      if (m && m[2] === th) max = Math.max(max, Number(m[1]) || 0);
+    });
+    const n = max + 1;
+    props.setProperty(key, String(n));
+    return format.replace('{no}', String(n).padStart(3, '0')).replace('{bulan}', ROMAWI[bl - 1] || '').replace('{tahun}', th);
+  } finally { lock.releaseLock(); }
+}
+function fpRelawanQuestions_() {
+  const buang = ['pic', 'picNia', 'picJabatan', 'picTelp', 'keperluan', 'tujuan', 'noSppb'];
+  const asli = fpKeluarQuestions_();
+  const qKeperluan = asli.filter(function (x) { return x.key === 'keperluan'; })[0];
+  const q = asli.filter(function (x) { return buang.indexOf(x.key) < 0 && x.section !== 'Pegawai yang mengambil barang'; })
+    .map(function (x) {
+      if (x.section !== 'Surat Perintah Pengambilan Barang') return x;
+      return { section: x.section, help: 'No. Surat Perintah DIBUAT OTOMATIS: dipakai sendiri → SPPB-PRIBADI/001/III/2027 (BAST …/BKP/…); untuk distribusi → SPPB-WAKIL/001/III/2027 (BAST …/BK/… seperti biasa). Isi saja pejabat yang memberi perintah (Direktur/Kepala Biro).' };
+    });
+  const sisip = [
+    { section: 'Staf penanggung jawab', help: 'Diisi staf BAZNAS (email @baznas.go.id) yang menunjuk / mengambilkan barang. Surat Perintah, BAST, Kartu Pengambil, kode serah terima, dan PIN dikirim ke email Anda.' },
+    { title: 'Nama staf penanggung jawab', key: '_pjNama', type: 'text' },
+    { section: 'Tujuan pengambilan', help: 'Dipakai sendiri = barang dibawa pulang oleh penerima. Didistribusikan = orang yang ditunjuk mengambil barang di gudang untuk disalurkan ke penerima manfaat.' },
+    { title: 'Barang ini untuk', key: '_tujuanAmbil', type: 'choice', options: [TUJUAN_PRIBADI, TUJUAN_DISTRIBUSI] },
+    qKeperluan ? Object.assign({}, qKeperluan, { optional: true, wajibTampil: true, jika: { key: '_tujuanAmbil', sama: TUJUAN_DISTRIBUSI } }) : null,
+    { title: 'Disalurkan Kepada', key: 'tujuan', type: 'text', optional: true, wajibTampil: true, jika: { key: '_tujuanAmbil', sama: TUJUAN_DISTRIBUSI }, help: 'Penerima manfaat / lokasi penyaluran.' },
+    { section: 'Siapa yang mengambil', help: 'Pimpinan, Deputi, Sestama, Direktur, Kadiv: tulis nama pejabatnya; barang diambil oleh staf penanggung jawab. Relawan, Outsourcing, Non-staf: tulis 1–' + RELAWAN_MAKS + ' nama yang ditunjuk; siapa pun dari daftar boleh datang mengambil. Tidak perlu NIA. Setiap nama mendapat Kartu Pengambil berbarcode.' },
+    { title: 'Diambil oleh / untuk', key: '_jenisPengambil', type: 'choice', options: JENIS_PENGAMBIL },
+    { title: 'Nama pengambil / penerima', key: '_relawan', type: 'paragraph', help: 'Satu nama per baris (1–' + RELAWAN_MAKS + ' orang). Semua nama tercetak di BAST sebagai PIHAK KEDUA bersama nama staf.' },
+    { title: 'Nomor WhatsApp yang bisa dihubungi', key: 'picTelp', type: 'phone', help: 'Contoh: 081234567890. Nomor staf atau salah satu pengambil.' },
+    { title: 'Nomor WhatsApp pengambil lain', key: '_waLain', type: 'paragraph', optional: true, help: 'Opsional. Contoh: Budi 081300000000' }
+  ];
+  let i = q.map(function (x) { return x.section; }).indexOf('Rincian barang');
+  if (i < 0) i = q.length;
+  Array.prototype.splice.apply(q, [i, 0].concat(sisip.filter(Boolean)));
+  return q;
+}
+
+/** Ubah jawaban formulir diwakilkan menjadi data pengambil Barang Keluar biasa (dipanggil sebelum isian disimpan). */
+function relawanKePengambil_(a, email) {
+  if (!/@baznas\.go\.id$/i.test(String(email || ''))) throw new Error('Formulir Pengambilan Diwakilkan hanya bisa diisi staf dengan email @baznas.go.id.');
+  const nama = String(a._relawan || '').split(/[\n,;\/]+/).map(function (s) { return s.trim().slice(0, 40); }).filter(String);
+  if (!nama.length) throw new Error('Isi minimal satu nama penerima.');
+  if (nama.length > RELAWAN_MAKS) throw new Error('Maksimal ' + RELAWAN_MAKS + ' nama penerima dalam satu formulir.');
+  const pj = String(a._pjNama || '').trim().slice(0, 60);
+  if (!pj) throw new Error('Nama staf penanggung jawab wajib diisi.');
+  const jenis = JENIS_PENGAMBIL.indexOf(a._jenisPengambil) >= 0 ? a._jenisPengambil : 'Non-staf';
+  a.pic = (pj + ' (PJ) / ' + nama.join(' / ')).slice(0, 480);
+  a.picNia = '';
+  a.picJabatan = jenis;
+  const distribusi = a._tujuanAmbil === TUJUAN_DISTRIBUSI;
+  if (distribusi) {
+    if (!String(a.keperluan || '').trim()) throw new Error('Keperluan wajib diisi untuk pengambilan yang didistribusikan.');
+    if (!String(a.tujuan || '').trim()) throw new Error('Disalurkan Kepada wajib diisi untuk pengambilan yang didistribusikan.');
+    if (String(a.keperluan).trim() === KEPERLUAN_PRIBADI) throw new Error('Untuk distribusi, pilih keperluan penyaluran.');
+    a.noSppb = nomorSpWakil_(a.tanggal); // BAST tetap nomor biasa (BK)
+  } else {
+    a._tujuanAmbil = TUJUAN_PRIBADI;
+    a.keperluan = KEPERLUAN_PRIBADI; // juga penanda BAST pribadi (kode BKP) di Code.gs
+    a.noSppb = nomorSpPribadi_(a.tanggal);
+  }
+  if (!distribusi) a.tujuan = ('Dipakai sendiri: ' + jenis + ' (' + nama.join(', ') + ')').slice(0, 200);
+  const wa = String(a._waLain || '').split(/\n+/).map(function (s) { return s.trim(); }).filter(String).join('; ');
+  a.keterangan = ['Pengambilan diwakilkan, ' + (distribusi ? 'untuk distribusi' : 'keperluan pribadi') + ' (' + jenis + ', ' + nama.length + ' orang) · PJ: ' + pj + ' (' + email + ')',
+    wa ? 'WA pengambil lain: ' + wa : '', a.keterangan || ''].filter(String).join('\n').slice(0, 2000);
+  return a;
+}
+
 /** Ringkasan satu baris untuk daftar Isian Formulir. */
 function ringkasIsian_(f, a) {
   const nm = function (label) { return String(label || '').replace(/\s*\[[^\]]*\]\s*$/, '').replace(/\s+—\s+sisa\s.*$/, '').replace(/\s*#[\w-]{8}\s*$/, ''); };
@@ -226,6 +340,7 @@ const ATUR_MAKS_TAMBAHAN = 20;
 const FORMULIR_INTI = {
   'persediaan-masuk': ['tanggal', 'kode', 'sumber', 'nama', 'qty', 'satuan'],
   'persediaan-keluar': ['tanggal', 'pemohon', '_barang1', '_qty1'],
+  'diwakilkan-keluar': ['tanggal', 'pemohon', '_barang1', '_qty1', '_pjNama', '_tujuanAmbil', '_jenisPengambil', '_relawan', 'picTelp'],
   'titipan-masuk': ['tanggal', 'statusBarang', 'nama', 'jumlah', 'satuan', 'pemilik'],
   'titipan-keluar': ['_barang', 'tanggalKeluar', 'status']
 };
@@ -444,6 +559,7 @@ function formulirKirimInti_(f, p) {
     if (!emailDiizinkan_(email)) throw new Error('Email ' + email + ' tidak terdaftar. Formulir hanya untuk email ' + teksDaftarEmail_() + '.');
   }
   const a = formulirBersihkan_(f, p.a || {}, p.jenis);
+  if (f.relawan) relawanKePengambil_(a, email); // nama PJ + pengambil non-pegawai → data pengambil Barang Keluar biasa
   // Batas pengiriman agar tidak dibanjiri: 8 isian / 10 menit per email, 60 isian / 10 menit per gudang
   const cache = CacheService.getScriptCache();
   const kEmail = 'fk_' + (daerahAktif_() || 'pusat') + '_' + email, kAll = 'fk_' + (daerahAktif_() || 'pusat');
@@ -555,7 +671,8 @@ function isianCari_(id) {
 
 function isianList_(user) {
   need_(user, ['Admin']);
-  const items = bacaIsian_().reverse().slice(0, 500).map(function (o) {
+  // Isian formulir khusus (Pengambilan Diwakilkan) tampil di menunya sendiri
+  const items = bacaIsian_().filter(function (o) { return !(FORMULIR_WEB[o.jenis] && FORMULIR_WEB[o.jenis].khusus); }).reverse().slice(0, 500).map(function (o) {
     const f = FORMULIR_WEB[o.jenis] || { judul: o.jenis, grup: '' };
     let a = {};
     try { a = JSON.parse(o.data || '{}'); } catch (e) { a = {}; }
@@ -566,6 +683,27 @@ function isianList_(user) {
     };
   });
   return { items: items, links: linkFormulirWeb_(), daerah: daerahAktif_(), instansi: getSettings_().INSTANSI || '' };
+}
+
+/** Menu admin "Pengambilan Diwakilkan": isian formulir diwakilkan + status serah terima + link formulirnya. */
+function diwakilkanList_(user) {
+  need_(user, ['Admin']);
+  const jenis = 'diwakilkan-keluar', f = FORMULIR_WEB[jenis];
+  const serah = {};
+  try { readAll_('keluar').forEach(function (r) { if (r.noFpb) serah[r.noFpb] = r.serah || 'Tercatat'; }); } catch (e) { /* abaikan */ }
+  const items = bacaIsian_().filter(function (o) { return o.jenis === jenis; }).reverse().slice(0, 500).map(function (o) {
+    let a = {};
+    try { a = JSON.parse(o.data || '{}'); } catch (e) { a = {}; }
+    return {
+      id: o.id, waktu: o.waktu, jenis: o.jenis, judul: f.judul, grup: f.grup, email: o.email, verif: o.verif, status: o.status,
+      nomor: o.nomor, ringkasan: o.ringkasan, pesan: o.pesan, statusEmail: o.statusEmail, oleh: o.oleh, pada: o.pada,
+      untuk: a._jenisPengambil || '', pj: a._pjNama || '', noSp: a.noSppb || '',
+      tujuanAmbil: a._tujuanAmbil === TUJUAN_DISTRIBUSI ? 'Distribusi' : 'Pribadi', disalurkan: a._tujuanAmbil === TUJUAN_DISTRIBUSI ? (a.tujuan || '') : '', penerima: String(a._relawan || '').split(/\n+/).map(function (s) { return s.trim(); }).filter(String),
+      serah: o.nomor ? (serah[o.nomor] || '') : '', rincian: rincianIsian_(f, a, jenis)
+    };
+  });
+  const link = linkFormulirWeb_(true).filter(function (l) { return l.jenis === jenis; })[0];
+  return { items: items, link: link ? link.url : '', jenisPejabat: JENIS_PEJABAT, jenisNonPegawai: JENIS_NONPEGAWAI };
 }
 
 function isianSetujui_(user, p) {
@@ -720,6 +858,7 @@ function apiPublikTambahan_(action, p) {
 function apiIsian_(user, action, p) {
   switch (action) {
     case 'isianList': return { data: isianList_(user) };
+    case 'diwakilkanList': return { data: diwakilkanList_(user) };
     case 'isianSetujui': return { data: isianSetujui_(user, p) };
     case 'isianTolak': return { data: isianTolak_(user, p) };
     case 'isianKirimUlang': return { data: isianKirimUlang_(user, p) };

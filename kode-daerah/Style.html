@@ -1133,4 +1133,109 @@ td.col-gudang { color: var(--green-ink); font-weight: 600; }
 .scn-foto-ikon { width: 64px; height: 64px; border-radius: 50%; background: var(--yellow); color: #0E4D36; display: grid; place-items: center; }
 .scn-foto-ikon svg { width: 30px; height: 30px; }
 .scn-box.mati:has(.scn-foto-besar)::after { content: none; }
+
+/* ---------- PERBAIKAN TAMPILAN HP (Des 2026) ----------
+   Jendela pop-up (serah terima, ambil barang, scan, formulir, dll.) selalu muat
+   selebar layar HP dan isinya bisa digeser ke atas-bawah. Tempel blok ini di
+   paling bawah Style.html, tepat sebelum tag penutup style. */
+
+/* 1. Penyebab utama: grid .overlay ikut melebar mengikuti isi (tabel min. 760px),
+      sehingga jendela terpotong di kanan dan tidak bisa digeser. */
+.overlay {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal {
+  min-width: 0;
+  max-width: 100%;
+  justify-self: center;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+}
+.modal-head > div { min-width: 0; }
+.modal-head h3, .modal-head p { overflow-wrap: anywhere; }
+.modal-body {
+  min-width: 0;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+/* Tabel lebar di dalam jendela digeser di dalam kotaknya sendiri, bukan menggeser seluruh jendela */
+.modal .table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.modal img, .modal svg, .modal video { max-width: 100%; }
+
+/* 2. Penyesuaian khusus layar HP */
+@media (max-width: 600px) {
+  .overlay { padding: 8px; }
+  .modal {
+    border-radius: 14px;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  .modal-head { padding: 14px 14px 10px; gap: 8px; }
+  .modal-body { padding: 14px; }
+  .modal-foot { padding: 10px 14px 14px; flex-wrap: wrap; }
+  .modal-foot .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    min-height: 46px;
+  }
+  /* Ringkasan (Yang menyerahkan, Sumber/Donatur, Batas datang) tetap 2 kolom dan tidak keluar layar */
+  .modal .kv, .modal .keluar-info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .modal .kv > *, .modal .keluar-info > * { min-width: 0; }
+  .modal .kv b, .modal .kv small { overflow-wrap: anywhere; }
+  /* Baris kode BAST + status: status turun ke bawah bila tidak muat */
+  .modal .cek-top { flex-wrap: wrap; gap: 6px 10px; }
+  .modal .badge { white-space: normal; max-width: 100%; }
+  /* Daftar barang pada serah terima/ambil barang: muat selebar layar, tanpa geser kiri-kanan */
+  .mdr .table-wrap table, .modal table.cart-tbl { min-width: 0 !important; width: 100%; }
+  .mdr th, .mdr td, .modal table.cart-tbl th, .modal table.cart-tbl td { white-space: normal; overflow-wrap: anywhere; }
+  .modal table.cart-tbl td.num { white-space: nowrap; }
+  .mdr th:first-child, .mdr td:first-child { padding-left: 8px; }
+  .mdr-langkah { flex-wrap: wrap; }
+  .mdr-langkah .btn { white-space: normal; }
+  /* Kolom isian 16px agar HP (terutama iPhone) tidak memperbesar layar sendiri saat mengetik */
+  .modal input, .modal select, .modal textarea, .modal .input { font-size: 16px; }
+  .mdr-pin { max-width: 100%; }
+}
+
+/* 3. Pengaman umum: tidak ada isi yang mendorong halaman melebar di HP */
+@media (max-width: 900px) {
+  .view, .main, .panel { min-width: 0; max-width: 100%; }
+  img, video { max-width: 100%; height: auto; }
+}
+
+/* ---------- PERBAIKAN CETAK (Des 2026) ----------
+   Semua menu yang punya tombol Cetak: tabel tercetak utuh, tulisan rapi, dan blok tanda tangan
+   selalu di bawah tabel (tidak menumpuk). Tempel di paling bawah Style.html, sebelum tag penutup style. */
+@media print {
+  /* 1. Penyebab tanda tangan menumpuk: tinggi kotak tabel di layar (diatur otomatis agar bisa digulir)
+        ikut terbawa saat cetak. Saat cetak, kotak tabel harus setinggi isinya. */
+  .table-wrap { max-height: none !important; height: auto !important; overflow: visible !important; }
+  html, body, #root, .shell, .main, .view, .panel { height: auto !important; max-height: none !important; overflow: visible !important; }
+  .view { padding: 0 !important; max-width: none !important; }
+  .panel { border: 0 !important; }
+
+  /* 2. Tulisan tabel rapi: teks panjang turun baris, tidak saling menimpa */
+  .tabel-data td .sub, .tabel-data .sub { white-space: normal !important; display: block; }
+  .tabel-data td.num .sub { white-space: normal !important; text-align: right; }
+  .tabel-data td, .tabel-data th { vertical-align: top !important; }
+  .tabel-data .cl2 { overflow: visible !important; }
+  .tabel-data .badge { white-space: nowrap; padding: 0; background: none !important; font-weight: 700; }
+  .tabel-data .badge::before { display: none; }
+  .tabel-data .code-link { color: #000 !important; text-decoration: none !important; }
+  .tabel-data td.actions-cell, .tabel-data th.actions-cell { display: none !important; }
+
+  /* 3. Blok tanda tangan: selalu setelah tabel, tidak terpotong di pergantian halaman */
+  .signs { display: grid !important; position: static !important; clear: both; margin-top: 28px !important;
+    break-inside: avoid; page-break-inside: avoid; break-before: auto; }
+  .signs > div { break-inside: avoid; page-break-inside: avoid; }
+  .signs .space { height: 64px; }
+  .signs b { margin-top: 2px; }
+  .print-head { margin-bottom: 10px; }
+}
 </style>

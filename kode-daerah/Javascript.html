@@ -60,6 +60,7 @@ const NAV = [
   { id: 'masuk', label: 'Barang Masuk', icon: 'in', group: 'Transaksi' },
   { id: 'keluar', label: 'Barang Keluar', icon: 'out', group: 'Transaksi' },
   { id: 'titipan', label: 'Barang Non-Persediaan', icon: 'case', group: 'Transaksi' },
+  { id: 'diwakilkan', label: 'Pengambilan Diwakilkan', icon: 'users', group: 'Transaksi', roles: ['Admin'] },
   { id: 'stok', label: 'Stok Barang', icon: 'box', group: 'Data gudang' },
   { id: 'master', label: 'Master Barang', icon: 'list', group: 'Data gudang' },
   { id: 'persediaan', label: 'Daftar Persediaan', icon: 'clip', group: 'Data gudang' },
@@ -133,7 +134,8 @@ function animateCounts(root) {
 /* ===================== IDENTITAS PENGEMBANG ===================== */
 const CREDIT_ERR = 'Aplikasi tidak dapat dijalankan karena identitas pengembang telah diubah. Hubungi pengembang aplikasi.';
 /** Tempat keterangan pengembang: [wadah, elemen sesudahnya, warna]. */
-const CREDIT_SLOTS = [['.topbar', '.user-chip', 'light'], ['.public-top', '.public-btns, .public-form, .public-login', 'dark'], ['.login-top', null, 'dark']];
+// Sebelum login (halaman depan, login, formulir) keterangan pengembang ada di BAWAH halaman.
+const CREDIT_SLOTS = [['.topbar', '.user-chip', 'light'], ['.public-foot', null, 'light'], ['.login-foot', null, 'light']];
 let creditTxt = null, creditQueued = false;
 /** Pasang kembali keterangan pengembang bila dihapus, diubah, atau disembunyikan dari halaman. */
 function jagaCredit() {
@@ -563,7 +565,7 @@ function renderLogin(msg) {
   const hl = t => h('span', { class: 'hl' }, t);
   root.appendChild(h('div', { class: 'login' },
     h('div', { class: 'login-art' },
-      h('div', { class: 'login-top' }, h('div', { class: 'login-id' }, logoCard('lg'), brandEl()), creditEl('dark')),
+      h('div', { class: 'login-top' }, h('div', { class: 'login-id' }, logoCard('lg'), brandEl())),
       h('div', { class: 'login-copy' },
         h('h1', null, 'Pencatatan dan pengelolaan ', hl('barang masuk'), ', ', hl('barang keluar'), ', ',
           hl('barang non-persediaan'), ', serta ', hl('stok gudang'), ' BAZNAS RI.')),
@@ -576,7 +578,8 @@ function renderLogin(msg) {
         form,
         h('button', { type: 'button', class: 'btn', style: 'width:100%;justify-content:center;margin-top:10px', onclick: () => openPanduan('keluar') }, icon('list'), 'Panduan: cara ambil & serahkan barang'),
         h('button', { type: 'button', class: 'btn ghost', style: 'width:100%;justify-content:center;margin-top:8px', onclick: renderPublic }, '← Dashboard, jadwal shalat & bacaan zakat')),
-      formLinksBox(true))));
+      formLinksBox(true),
+      h('footer', { class: 'login-foot' }, creditEl('light')))));
   setTimeout(() => u.focus({ preventScroll: true }), 30); // di HP halaman tidak langsung melompat ke kolom isian
 }
 
@@ -698,40 +701,68 @@ function gayaFormLinks() {
 /* ===================== PANDUAN PENGGUNAAN (bisa dibuka sebelum login) ===================== */
 const PANDUAN = {
   keluar: {
-    label: 'Ambil barang', judul: 'Mengambil barang dari gudang',
+    label: 'Ambil barang',
+    judul: 'Mengambil barang dari gudang (barang persediaan)',
     langkah: [
-      ['Siapkan akun kantor', 'Login Google dengan email <b>@baznas.go.id</b> di HP atau laptop. Surat dan PIN dikirim ke email ini.'],
-      ['Isi Google Form', 'Tekan <b>Formulir Barang</b> → <b>Barang Persediaan</b> → pilih <b>Barang Keluar</b>. Pilih barang atau paket dan jumlahnya, lalu kirim.', 'form'],
-      ['Cek email', 'Anda menerima PDF <b>Surat Perintah Pengambilan Barang</b> dan <b>BAST</b>, beserta <b>kode serah terima</b> dan <b>PIN</b>. Belum masuk? Cek folder Spam/Promosi.'],
-      ['Siapkan dokumen', 'Cetak Surat Perintah dan mintakan <b>tanda tangan Direktur/Kepala Biro</b>. Cetak BAST <b>2 rangkap</b> dan tandatangani sebagai PIHAK KEDUA.'],
-      ['Datang ke gudang', 'Datang sebelum batas waktu yang tertera di email (hari kerja). Barang sudah dipesankan untuk Anda.'],
-      ['Scan BAST + PIN', 'Buka BARDANG di HP → tombol <b>Ambil / Serah Barang</b> → scan barcode di kanan atas BAST (atau ketik kodenya) → masukkan PIN.', 'mandiri'],
-      ['Scan setiap barang', 'Scan label barcode pada setiap barang yang Anda ambil sampai semuanya tercentang.'],
-      ['Foto & kirim', 'Foto Surat Perintah yang sudah ditandatangani dan foto BAST, centang pernyataan, lalu tekan <b>Kirim — barang sudah diambil</b>.'],
-      ['Tinggalkan dokumen', 'Taruh <b>Surat Perintah asli</b> dan <b>1 rangkap BAST</b> di kotak dokumen gudang. Selesai: barang tercatat keluar, stok berkurang otomatis, dan petugas memeriksanya.']
+      ['Siapkan akun kantor', 'Login Google dengan email <b>@baznas.go.id</b> di HP atau laptop. Semua dokumen dan <b>PIN</b> dikirim ke email ini.'],
+      ['Isi formulir', 'Tekan <b>Formulir Barang</b> → <b>Barang Keluar</b>. Pilih barang atau paket dan jumlahnya, isi data pengambil, lalu kirim. Tidak perlu login aplikasi.', 'form'],
+      ['Cek email', 'Anda menerima 2 PDF: <b>Surat Perintah Pengambilan Barang</b> dan <b>BAST</b>, beserta <b>kode serah terima</b> dan <b>PIN 6 angka</b>. Belum masuk? Cek folder Spam/Promosi.'],
+      ['Cetak & minta tanda tangan', '<b>Surat Perintah</b>: cetak, mintakan tanda tangan <b>Direktur/Kepala Biro</b>.<br><b>BAST</b>: cetak <b>2 rangkap</b>, tanda tangani sebagai PIHAK KEDUA, lalu mintakan tanda tangan <b>petugas gudang</b> (PIHAK PERTAMA).<br>Jangan dilipat/ditutup barcode di kanan atasnya.'],
+      ['Datang ke gudang', 'Datang <b>sebelum batas waktu</b> yang tertera di email (hari kerja). Barang sudah dipesankan untuk Anda. Lewat batas, pesanan dibatalkan otomatis.'],
+      ['Scan BAST + PIN', 'Buka BARDANG di HP → tombol <b>Ambil / Serah Barang</b> → scan barcode di kanan atas <b>BAST</b> (atau ketik kodenya, mis. BK26-012) → masukkan PIN.', 'mandiri'],
+      ['Scan setiap barang', 'Scan <b>label barcode</b> pada setiap barang yang Anda ambil sampai semuanya tercentang. Ambil barang yang labelnya sama persis dengan daftar.'],
+      ['Foto bukti (wajib)', '<b>1.</b> Foto lembar <b>Surat Perintah</b> yang sudah ditandatangani.<br><b>2.</b> Foto lembar <b>BAST</b> yang sudah ditandatangani kedua pihak.<br><b>3.</b> Minimal <b>3 foto barang</b> yang Anda ambil.<br>Foto seluruh lembar dengan terang; barcode kanan atas harus terlihat. Sistem otomatis <b>menolak</b> foto yang bukan dokumen tersebut atau milik dokumen lain.'],
+      ['Kirim & tinggalkan dokumen', 'Centang pernyataan, tekan <b>Kirim — barang sudah diambil</b>. Taruh <b>Surat Perintah asli</b> dan <b>1 rangkap BAST</b> di kotak dokumen gudang. Selesai: barang tercatat keluar dan stok berkurang otomatis.']
     ]
   },
   masuk: {
-    label: 'Serahkan barang', judul: 'Menyerahkan barang masuk ke gudang',
+    label: 'Serahkan barang',
+    judul: 'Menyerahkan barang masuk ke gudang (barang persediaan)',
     langkah: [
-      ['Isi Google Form', 'Tekan <b>Formulir Barang</b> → <b>Barang Persediaan</b> → pilih <b>Barang Masuk</b>. Banyak jenis barang dari 1 donatur cukup 1 formulir. Isi tanggal kedaluwarsa bila ada.', 'form'],
-      ['Cek email', 'Anda menerima PDF <b>BAST barang masuk</b> beserta <b>kode serah terima</b> dan <b>PIN</b>.'],
-      ['Cetak label barcode', 'Buka <b>Ambil / Serah Barang</b> → ketik kode + PIN → <b>Cetak label</b>. Tempel label di setiap dus/barang.', 'mandiri'],
-      ['Siapkan BAST', 'Cetak BAST <b>2 rangkap</b> dan tandatangani sebagai PIHAK PERTAMA.'],
-      ['Taruh barang di gudang', 'Di gudang, buka <b>Ambil / Serah Barang</b> → scan barcode BAST + PIN → scan label setiap barang yang Anda taruh.', 'mandiri'],
-      ['Foto & kirim', 'Foto BAST dan foto barang di gudang, centang pernyataan, lalu tekan <b>Kirim — barang sudah diserahkan</b>.'],
-      ['Tinggalkan dokumen', 'Taruh <b>1 rangkap BAST</b> di kotak dokumen gudang. Selesai: barang tercatat masuk stok dan mulai dipantau QC.']
+      ['Isi formulir', 'Tekan <b>Formulir Barang</b> → <b>Barang Masuk</b>. Banyak jenis barang dari <b>1 donatur/sumber cukup 1 formulir</b>. Isi tanggal kedaluwarsa bila ada.', 'form'],
+      ['Cek email', 'Anda menerima PDF <b>BAST barang masuk</b> beserta <b>kode serah terima</b> dan <b>PIN 6 angka</b> di email @baznas.go.id.'],
+      ['Cetak label barcode', 'Buka <b>Ambil / Serah Barang</b> → ketik kode (mis. BM26-001) + PIN → <b>Cetak label</b>. Tempel label di <b>setiap dus/barang</b>.', 'mandiri'],
+      ['Cetak & tanda tangan BAST', 'Cetak BAST <b>2 rangkap</b>, tanda tangani sebagai PIHAK PERTAMA, lalu mintakan tanda tangan <b>petugas gudang</b> (PIHAK KEDUA). Jangan tutup barcode di kanan atasnya.'],
+      ['Taruh barang & scan', 'Di gudang: buka <b>Ambil / Serah Barang</b> → scan barcode BAST + PIN → scan <b>label setiap barang</b> yang Anda taruh sampai semuanya tercentang.', 'mandiri'],
+      ['Foto bukti (wajib)', '<b>1.</b> Foto lembar <b>BAST</b> yang sudah ditandatangani kedua pihak (barcode terlihat).<br><b>2.</b> Foto <b>barang di gudang</b> + minimal <b>2 foto barang</b> lagi (total 3 foto barang).<br>Sistem otomatis menolak foto yang bukan BAST dokumen ini.'],
+      ['Kirim & tinggalkan dokumen', 'Centang pernyataan, tekan <b>Kirim — barang sudah diserahkan</b>. Taruh <b>1 rangkap BAST</b> di kotak dokumen gudang. Selesai: barang masuk stok dan mulai dipantau QC.']
+    ]
+  },
+  titipan: {
+    label: 'Non-persediaan',
+    judul: 'Barang non-persediaan (titipan, aset, barang kegiatan)',
+    langkah: [
+      ['Apa itu?', 'Barang yang <b>hanya dititipkan/disimpan</b> di gudang dan bukan stok bantuan, mis. perlengkapan kegiatan, aset, atau barang titipan divisi. Dicatat terpisah dari stok persediaan.'],
+      ['Menitipkan: isi formulir', 'Tekan <b>Formulir Barang</b> → <b>Barang Non-Persediaan Masuk</b>. Isi nama barang, jumlah, satuan, dan pemilik/penitip.', 'form'],
+      ['Menitipkan: bawa ke gudang', 'Anda menerima <b>BAST</b> di email. Cetak <b>2 rangkap</b>, bawa bersama barangnya ke gudang, lalu tanda tangani <b>bersama petugas gudang</b>. Satu rangkap untuk Anda, satu untuk gudang.'],
+      ['Mengambil kembali: isi formulir', 'Tekan <b>Formulir Barang</b> → <b>Pengambilan Barang Non-Persediaan</b>. Pilih barangnya dan isi <b>No. Surat Perintah</b> beserta pejabat pemberi perintah.', 'form'],
+      ['Mengambil kembali: dokumen', 'Anda menerima <b>Surat Perintah</b> dan <b>BAST</b>. Mintakan tanda tangan <b>Direktur/Kepala Biro</b> pada Surat Perintah, cetak BAST <b>2 rangkap</b>.'],
+      ['Mengambil kembali: di gudang', 'Barang non-persediaan <b>dilayani petugas gudang</b> (tanpa scan mandiri). Bawa Surat Perintah dan BAST, ambil barang bersama petugas, lalu tanda tangani BAST <b>kedua pihak</b>.']
+    ]
+  },
+  wakil: {
+    label: 'Diwakilkan',
+    judul: 'Pengambilan diwakilkan: dipakai sendiri atau didistribusikan',
+    langkah: [
+      ['Untuk siapa', 'Pilih tujuannya: <b>dipakai sendiri / dibawa pulang</b>, atau <b>didistribusikan</b> (orang yang ditunjuk mengambil di gudang untuk disalurkan). Bisa untuk <b>Pimpinan, Deputi I–IV, Sestama, Direktur, Kadiv</b> (diambilkan stafnya), atau <b>relawan, outsourcing, non-staf</b>. Yang mengisi formulir <b>wajib staf dengan email @baznas.go.id</b>.'],
+      ['Isi formulir', 'Buka <b>Formulir Pengambilan Diwakilkan</b> (link dari admin gudang). <b>No. Surat Perintah dibuat otomatis</b>: dipakai sendiri SPPB-PRIBADI/… (BAST …/BKP/…), distribusi SPPB-WAKIL/… (BAST biasa). Untuk distribusi, isi juga <b>Keperluan</b> dan <b>Disalurkan Kepada</b>. Isi <b>nama Anda</b> sebagai penanggung jawab, pilih <b>Diambilkan untuk</b>, tulis <b>1–10 nama penerima</b> (satu nama per baris), nomor WhatsApp, lalu barang dan jumlahnya.'],
+      ['Cek email', 'Surat Perintah, BAST, <b>kode serah terima dan PIN</b> masuk ke email Anda. Cetak dokumen dan mintakan tanda tangan Direktur/Kepala Biro. Untuk relawan/outsourcing/non-staf, berikan dokumen + kode + PIN kepada pengambil.'],
+      ['Di gudang', 'Untuk pejabat: <b>staf</b> yang datang. Untuk non-pegawai: siapa pun dari daftar nama boleh datang. Buka BARDANG di HP <b>tanpa login</b> → <b>Ambil / Serah Barang</b> → scan BAST + PIN → scan label setiap barang.', 'mandiri'],
+      ['Kartu pengambil', 'Email staf berisi <b>Kartu Pengambil</b>: satu kartu berbarcode untuk setiap nama (termasuk staf). Bagikan kartunya. Di gudang, <b>setiap orang yang datang men-scan kartunya</b>. Kartu hanya bisa di-scan sebanyak jumlah nama; kartu lain atau berlebih ditolak sistem.'],
+      ['Bukti pengambilan', 'Yang datang <b>menandatangani BAST</b>, lalu mengunggah foto Surat Perintah, foto BAST, dan minimal 3 foto barang.'],
+      ['Tercatat', 'Tercatat dengan keperluannya (<b>Kebutuhan pribadi</b> atau keperluan distribusi yang dipilih), nama staf (PJ), semua nama pengambil, siapa yang datang (dari kartu), email staf, waktu, dan foto. <b>1 formulir untuk setiap kali datang mengambil.</b>']
     ]
   },
   akses: {
-    label: 'Cara akses', judul: 'Membuka BARDANG',
+    label: 'Cara akses',
+    judul: 'Membuka BARDANG',
     langkah: [
       ['Browser', 'Buka <b>muhammadsidiq-max.github.io/bardang-baznas-ri</b> di Chrome/Edge, di HP maupun laptop.'],
-      ['HP Android', 'Pasang file <b>APK BARDANG BAZNAS RI</b> dari admin gudang, lalu buka ikon BARDANG.'],
-      ['Laptop Windows', 'Jalankan file <b>EXE BARDANG BAZNAS RI</b> dari admin gudang.'],
-      ['Tanpa login', 'Pegawai/pemohon tidak perlu login: lihat dashboard & QC, isi formulir, serta ambil/serah barang dengan barcode + PIN.'],
+      ['HP Android', 'Pasang file <b>APK BARDANG BAZNAS RI</b> dari halaman unduhan, lalu buka ikon BARDANG.'],
+      ['Laptop Windows', 'Jalankan file <b>EXE BARDANG BAZNAS RI</b> dari halaman unduhan.'],
+      ['Tanpa login', 'Pegawai, pemohon, relawan, dan outsourcing <b>tidak perlu login</b>: lihat dashboard & QC, isi formulir, serta ambil/serahkan barang dengan <b>barcode BAST + PIN</b>.'],
       ['Dengan login', 'Petugas gudang, admin, dan viewer menekan <b>Masuk</b> dengan akun dari admin gudang.'],
-      ['Butuh bantuan?', 'Aplikasi lambat: tunggu sebentar atau tekan <b>Coba lagi</b>. Kendala lain: hubungi admin gudang (Operasional Gudang DURT).']
+      ['Butuh bantuan?', 'Aplikasi lambat: tunggu sebentar atau tekan <b>Coba lagi</b>. Foto ditolak: foto ulang seluruh lembar dengan terang. Kendala lain: hubungi admin gudang (Operasional Gudang DURT).']
     ]
   }
 };
@@ -739,7 +770,7 @@ const PANDUAN = {
 function openPanduan(awal) {
   let aktif = PANDUAN[awal] ? awal : 'keluar';
   const isi = h('div', { class: 'pdn-isi' });
-  const seg = h('div', { class: 'seg pdn-seg', role: 'group', 'aria-label': 'Pilih panduan' });
+  const seg = h('div', { class: 'seg pdn-seg', role: 'group', 'aria-label': 'Pilih panduan', style: 'display:flex;flex-wrap:wrap;gap:6px;border:0;background:none;overflow:visible' });
   const aksi = jenis => jenis === 'form'
     ? h('button', { type: 'button', class: 'btn small', onclick: () => { closeModal(); openFormLinks(); } }, icon('file'), 'Buka Formulir')
     : jenis === 'mandiri'
@@ -757,12 +788,12 @@ function openPanduan(awal) {
     });
   };
   Object.keys(PANDUAN).forEach(k => {
-    const b = h('button', { type: 'button', onclick: () => { aktif = k; gambar(); isi.scrollTop = 0; } }, PANDUAN[k].label);
+    const b = h('button', { type: 'button', style: 'border:1px solid var(--line);border-radius:999px;padding:6px 12px', onclick: () => { aktif = k; gambar(); isi.scrollTop = 0; } }, PANDUAN[k].label);
     b.dataset.k = k;
     seg.appendChild(b);
   });
   gambar();
-  openModal({ title: 'Panduan BARDANG', sub: 'Dari isi formulir sampai barang keluar/masuk gudang', size: 'wide',
+  openModal({ title: 'Panduan BARDANG', sub: 'Ambil barang, serahkan barang, non-persediaan, diwakilkan, dan cara akses', size: 'wide',
     body: h('div', null, seg, isi), foot: [btn('Tutup', null, closeModal)] });
 }
 
@@ -812,7 +843,7 @@ async function renderPublic() {
   const view = h('section', { class: 'view public-view' }, loadingBlock('Memuat dashboard…'));
   const instansi = h('span', { class: 'public-inst' });
   root.appendChild(h('div', { class: 'public' },
-    h('header', { class: 'public-top' }, logoCard('sm'), brandEl(), instansi, creditEl('dark'),
+    h('header', { class: 'public-top' }, logoCard('sm'), brandEl(), instansi,
       h('div', { class: 'public-btns' },
         h('button', { type: 'button', class: 'btn public-serah public-panduan', title: 'Cara menggunakan BARDANG: ambil barang, serahkan barang, cara akses', onclick: () => openPanduan('keluar') },
           icon('list'), h('span', { class: 'pf-txt' }, 'Panduan')),
@@ -824,12 +855,14 @@ async function renderPublic() {
     h('button', { type: 'button', class: 'btn public-pdn-hp', onclick: () => openPanduan('keluar') }, icon('list'), 'Panduan: cara ambil & serahkan barang'),
     h('div', { class: 'public-ib' }, stripIbadah()),
     view,
-    h('div', { class: 'public-ib public-ib-bawah' }, ibadahBawah())));
+    h('div', { class: 'public-ib public-ib-bawah' }, ibadahBawah()),
+    h('footer', { class: 'public-foot' }, creditEl('light'))));
   try {
     const r = await call('publicDashboard');
     if (!view.isConnected) return; // pengguna sudah pindah ke halaman login
     if (r.credit !== CREDIT) throw new Error(CREDIT_ERR);
     if (r.linkKamera) S.linkKamera = r.linkKamera;
+    if (r.linkApps) S.linkApps = r.linkApps;
     // Nama instansi sudah tampil di logo BARDANG (BAZNAS RI)
     drawDashboard(view, r.dashboard, true);
   } catch (e) {
@@ -846,6 +879,7 @@ async function boot() {
     if (d.credit !== CREDIT) throw new Error(CREDIT_ERR);
     S.user = d.user; S.schema = d.schema; S.refs = d.refs; S.settings = d.settings; S.formUrl = d.formUrl || ''; S.cache = {};
     if (d.linkKamera) S.linkKamera = d.linkKamera;
+    if (d.linkApps) S.linkApps = d.linkApps;
     renderShell();
     go(S.view || 'dashboard');
   } catch (e) {
@@ -901,8 +935,79 @@ const VIEWS = {
   stok: renderStok,
   rekap: renderRekap,
   users: renderUsers,
-  settings: renderSettings
+  settings: renderSettings,
+  diwakilkan: renderDiwakilkan
 };
+
+/* ===================== PENGAMBILAN DIWAKILKAN (Admin) ===================== */
+/* Barang untuk dipakai sendiri (dibawa pulang), diisi staf @baznas.go.id untuk pimpinan/pejabat atau non-pegawai.
+   Transaksinya tetap tercatat di Barang Keluar (stok & laporan); menu ini hanya memisahkan agar mudah dilihat. */
+async function renderDiwakilkan(v) {
+  const t = S.ticket;
+  const d = await call('diwakilkanList');
+  if (stale(t)) return;
+  clear(v);
+  S.dwFilter = S.dwFilter || 'Semua';
+  const pejabat = d.jenisPejabat || [], nonPeg = d.jenisNonPegawai || [];
+  const grupDari = x => pejabat.indexOf(x.untuk) >= 0 ? 'Pejabat' : nonPeg.indexOf(x.untuk) >= 0 ? 'Non-pegawai' : 'Lainnya';
+  const hit = { Semua: d.items.length, Pribadi: 0, Distribusi: 0, Pejabat: 0, 'Non-pegawai': 0, 'Belum diambil': 0 };
+  d.items.forEach(x => { const g = grupDari(x); if (hit[g] != null) hit[g]++; if (hit[x.tujuanAmbil] != null) hit[x.tujuanAmbil]++; if (/Menunggu/.test(x.serah)) hit['Belum diambil']++; });
+  v.appendChild(pageHead('Pengambilan Diwakilkan',
+    'Penunjukan / pengambilan oleh staf ber-email @baznas.go.id untuk pimpinan, deputi, sestama, direktur, kadiv, relawan, outsourcing, atau non-staf. Dua tujuan: dipakai sendiri (Surat Perintah SPPB-PRIBADI/…, BAST …/BKP/…) atau didistribusikan (SPPB-WAKIL/…, BAST …/BK/…). Setiap nama mendapat Kartu Pengambil. Transaksinya tetap masuk Barang Keluar dan mengurangi stok.',
+    [btn('Muat ulang', null, () => go('diwakilkan'))]));
+  v.appendChild(h('div', { class: 'tb-panel' },
+    h('h3', null, 'Link formulir (kirim ke staf)'),
+    h('p', { class: 'muted' }, 'Link ini hanya ada di menu ini: tidak tampil di tombol Formulir halaman depan dan tidak di menu Isian Formulir.'),
+    d.link ? barisLink('Formulir Pengambilan Diwakilkan', d.link) : h('div', { class: 'hint warn' }, 'Link belum tersedia: aplikasi belum di-deploy sebagai Web app.')));
+  const cari = h('input', { class: 'input', type: 'search', placeholder: 'Cari nama, staf, No. BAST…', 'aria-label': 'Cari', value: S.dwCari || '' });
+  const tabs = h('div', { class: 'tb-tabs', role: 'group', 'aria-label': 'Saring' });
+  const daftar = h('div');
+  const gambar = () => {
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === S.dwFilter)));
+    clear(daftar);
+    const q = (S.dwCari || '').trim().toLowerCase();
+    const rows = d.items.filter(x => {
+      if (S.dwFilter === 'Belum diambil' ? !/Menunggu/.test(x.serah)
+        : (S.dwFilter === 'Pribadi' || S.dwFilter === 'Distribusi') ? x.tujuanAmbil !== S.dwFilter
+        : (S.dwFilter !== 'Semua' && grupDari(x) !== S.dwFilter)) return false;
+      return !q || [x.pj, x.email, x.nomor, x.noSp, x.untuk, x.ringkasan].concat(x.penerima).join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    if (!rows.length) { daftar.appendChild(h('div', { class: 'tb-panel muted' }, 'Belum ada pengambilan diwakilkan.')); return; }
+    rows.forEach(x => {
+      const kartu = kartuIsian(x);
+      const st = x.serah ? h('span', { class: 'badge ' + (/Sudah|Tercatat/.test(x.serah) ? 'ok' : /Batal/.test(x.serah) ? 'bad' : 'warn') }, x.serah) : null;
+      const info = h('div', { class: 'tb-meta' },
+        h('span', { class: 'badge ' + (x.tujuanAmbil === 'Distribusi' ? 'neutral' : 'ok') }, x.tujuanAmbil === 'Distribusi' ? 'Distribusi' + (x.disalurkan ? ' → ' + x.disalurkan : '') : 'Dipakai sendiri'),
+        h('span', null, h('b', null, 'Oleh/untuk: '), (x.untuk || '—') + ' · ' + (x.penerima.join(', ') || '—')),
+        h('span', null, h('b', null, 'Staf PJ: '), x.pj || '—'), x.noSp ? h('span', null, h('b', null, 'No. SP: '), x.noSp) : null, st);
+      if (x.nomor) {
+        const aksi = kartu.querySelector('.tb-act') || kartu;
+        aksi.appendChild(h('button', { type: 'button', class: 'btn small', onclick: async e => {
+          const b = e.currentTarget; b.disabled = true;
+          try {
+            const f = await call('kartuPengambil', { nomor: x.nomor });
+            const url = URL.createObjectURL(b64ToBlob(f.data, 'application/pdf'));
+            const a = h('a', { href: url, download: f.nama }); document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
+        } }, icon('print'), 'Kartu pengambil'));
+      }
+      const top = kartu.querySelector('.tb-top');
+      if (top && top.nextSibling) kartu.insertBefore(info, top.nextSibling); else kartu.appendChild(info);
+      daftar.appendChild(kartu);
+    });
+  };
+  cari.addEventListener('input', () => { S.dwCari = cari.value; gambar(); });
+  ['Semua', 'Pribadi', 'Distribusi', 'Pejabat', 'Non-pegawai', 'Belum diambil'].forEach(f => {
+    const b = h('button', { type: 'button', onclick: () => { S.dwFilter = f; gambar(); } }, f, h('small', null, String(hit[f])));
+    b.dataset.f = f;
+    tabs.appendChild(b);
+  });
+  v.appendChild(h('div', { class: 'toolbar' }, cari));
+  v.appendChild(tabs);
+  v.appendChild(daftar);
+  gambar();
+}
 
 function go(view) {
   if (typeof tutupScanner === 'function' && SCN.ov) tutupScanner();
@@ -2467,6 +2572,7 @@ function dokumenData_(mod, rows, jenis, st, arah) {
     return {
       jenis: 'sppb',
       nomor: s(r.noSppb) || s(r.noFpb), // No. Surat Perintah diisi user (data lama: No. BAST/FPB)
+      kodeAmbil: ambil(r.noFpb, 'BK') ? 'SP-' + ambil(r.noFpb, 'BK') : '',
       pemberi: { nama: s(r.sppbNama), biro: s(r.sppbBiro) },
       penerima: { nama: s(r.pic), nia: s(r.picNia), jabatan: s(r.picJabatan), telp: s(r.picTelp) },
       tanggal: s(r.tanggal),
@@ -2603,7 +2709,7 @@ function dokumenParts_(d) {
       for (var bi = 0; bi < pl.length; bi++) { var bw = Number(pl.charAt(bi)); if (bi % 2 === 0) bd += 'M' + bx + ' 0h' + bw + 'v40h-' + bw + 'z'; bx += bw; }
       bars = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + bt + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" style="display:block;width:42mm;height:9mm"><path d="' + bd + '" fill="#000"/></svg>';
     }
-    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">Kode serah terima: <b>' + esc(d.kodeAmbil) + '</b></div>' +
+    bc = '<div class="dk-bc"><div class="dk-bc-bar">' + bars + '</div><div class="dk-bc-t">' + (/^SP-/.test(str(d.kodeAmbil)) ? 'Kode surat perintah' : 'Kode serah terima') + ': <b>' + esc(d.kodeAmbil) + '</b></div>' +
       (str(d.tanda) ? '<div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div>' : '') + '</div>';
   } else if (str(d.tanda)) {
     bc = '<div class="dk-bc"><div class="dk-bc-t dk-bc-s">' + esc(d.tanda) + '</div></div>';
@@ -3330,6 +3436,18 @@ async function panelPembaruan(box, paksa) {
       h('a', { href: S.linkKamera, target: '_blank', rel: 'noopener', style: 'word-break:break-all' }, S.linkKamera),
       h('div', { class: 'hint' }, 'Bagikan link ini ke petugas. Buka di Chrome HP → menu ⋮ → Tambahkan ke layar utama. Scan barcode memakai kamera langsung.'),
       h('div', { class: 'actions' }, salin)));
+  }
+  // Cadangan bila link GitHub tidak bisa dibuka (diblokir jaringan kantor, dll.): link Apps Script langsung
+  if (S.linkApps) {
+    const salinApps = h('button', { type: 'button', class: 'btn small' }, 'Salin link');
+    salinApps.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(S.linkApps); toast('Link Apps Script disalin.'); } catch (e) { toast(S.linkApps); }
+    });
+    body.appendChild(h('div', { class: 'stack', style: 'gap:6px' },
+      h('div', null, h('b', null, 'Link aplikasi Apps Script (cadangan): ')),
+      h('a', { href: S.linkApps, target: '_blank', rel: 'noopener', style: 'word-break:break-all' }, S.linkApps),
+      h('div', { class: 'hint' }, 'Kirim link ini bila link GitHub di atas tidak bisa dibuka. Isinya aplikasi yang sama. Di HP bisa juga ditambahkan ke layar utama dari menu browser.'),
+      h('div', { class: 'actions' }, salinApps)));
   }
   if (i.pusat) {
     body.appendChild(h('div', { class: 'hint' }, 'Ini BARDANG pusat. Pembaruan untuk BAZNAS daerah diterbitkan lewat folder kode-daerah di GitHub (lihat Pembaruan.gs).'));
@@ -4465,11 +4583,21 @@ async function cetakLabelKode(kodes) {
 /* ---------- Halaman Label Barcode ---------- */
 async function renderLabel(v) {
   const t = S.ticket;
-  const d = await muatLabel(true);
+  const d0 = await muatLabel(true);
+  const d = Object.assign({}, d0); // salinan: data asli (LBL.data) tidak diubah saat menyaring label yang dihapus
   if (stale(t)) return;
   clear(v);
   const st = S.listState.label || (S.listState.label = { q: '', f: 'baru' });
   const pilih = new Set();
+  const isAdmin = !!(S.user && S.user.role === 'Admin');
+  const hapusLabel = async (kodes, pulihkan) => {
+    if (!kodes.length) return toast('Centang dulu label yang ' + (pulihkan ? 'akan dikembalikan.' : 'akan dihapus.'), true);
+    if (!pulihkan && !confirm('Hapus ' + kodes.length + ' label dari daftar Label Barcode?\n\nBarang, stok, dan kode barcode TIDAK terhapus. Label bisa dikembalikan dari filter "Dihapus".')) return;
+    try { await call('labelHapus', { kodes: kodes, pulihkan: !!pulihkan }); toast(kodes.length + ' label ' + (pulihkan ? 'dikembalikan.' : 'dihapus dari daftar.')); LBL.data = null; go('label'); }
+    catch (e) { toast(e.message, true); }
+  };
+  const nDihapus = d0.items.filter(x => x.dihapus).length;
+  d.items = d0.items.filter(x => st.f === 'hapus' ? x.dihapus : !x.dihapus);
   const belum = d.items.filter(x => !x.labelCetak && x.ada).length;
   if (!st.sudah && !belum) st.f = 'ada';
   st.sudah = true;
@@ -4480,11 +4608,14 @@ async function renderLabel(v) {
         const it = d.items.filter(x => pilih.has(x.kode));
         if (!it.length) return toast('Centang dulu label yang akan dicetak.', true);
         bukaCetakLabel(it, d.instansi, () => go('label'));
-      }, 'primary')]));
+      }, 'primary')].concat(isAdmin ? [st.f === 'hapus'
+        ? btn('Kembalikan yang dipilih', 'check', () => hapusLabel(Array.from(pilih), true))
+        : btn('Hapus yang dipilih', 'x', () => hapusLabel(Array.from(pilih), false))] : [])));
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Filter label' });
-  const hit = { baru: belum, ada: d.items.filter(x => x.ada).length, semua: d.items.length };
-  [['baru', 'Belum dicetak'], ['ada', 'Masih ada stok'], ['semua', 'Semua']].forEach(x => {
-    const b = h('button', { type: 'button', 'aria-pressed': String(st.f === x[0]), onclick: () => { st.f = x[0]; pilih.clear(); draw(); syncSeg(); } }, x[1] + ' ' + hit[x[0]]);
+  const hit = st.f === 'hapus' ? { baru: '', ada: '', semua: '', hapus: nDihapus } : { baru: belum, ada: d.items.filter(x => x.ada).length, semua: d.items.length, hapus: nDihapus };
+  [['baru', 'Belum dicetak'], ['ada', 'Masih ada stok'], ['semua', 'Semua']].concat(isAdmin ? [['hapus', 'Dihapus']] : []).forEach(x => {
+    const ganti = st.f === 'hapus' || x[0] === 'hapus';
+    const b = h('button', { type: 'button', 'aria-pressed': String(st.f === x[0]), onclick: () => { st.f = x[0]; pilih.clear(); if (ganti) return go('label'); draw(); syncSeg(); } }, x[1] + (hit[x[0]] !== '' ? ' ' + hit[x[0]] : ''));
     b.dataset.f = x[0]; seg.appendChild(b);
   });
   const syncSeg = () => Array.prototype.forEach.call(seg.children, b => b.setAttribute('aria-pressed', String(b.dataset.f === st.f)));
@@ -4499,12 +4630,12 @@ async function renderLabel(v) {
   function draw() {
     clear(grid);
     const q = st.q.trim().toLowerCase();
-    tampil = d.items.filter(x => (st.f === 'semua' || (st.f === 'ada' ? x.ada : (x.ada && !x.labelCetak))) &&
+    tampil = d.items.filter(x => (st.f === 'semua' || st.f === 'hapus' || (st.f === 'ada' ? x.ada : (x.ada && !x.labelCetak))) &&
       (!q || [x.nama, x.barcode, x.kode, x.lokasi, x.isiPaket].join(' ').toLowerCase().indexOf(q) >= 0));
     count.textContent = fmtN(tampil.length) + ' label · ' + fmtN(pilih.size) + ' dipilih';
     semuaCb.checked = tampil.length > 0 && tampil.every(x => pilih.has(x.kode));
     if (!tampil.length) {
-      grid.appendChild(h('div', { class: 'panel empty' }, h('strong', null, st.f === 'baru' ? 'Semua label sudah dicetak' : 'Tidak ada label'),
+      grid.appendChild(h('div', { class: 'panel empty' }, h('strong', null, st.f === 'baru' ? 'Semua label sudah dicetak' : st.f === 'hapus' ? 'Tidak ada label yang dihapus' : 'Tidak ada label'),
         st.f === 'baru' ? 'Label barang masuk berikutnya akan muncul di sini.' : 'Ubah filter atau kata kunci.'));
       return;
     }
@@ -4513,11 +4644,13 @@ async function renderLabel(v) {
       cb.checked = pilih.has(x.kode);
       cb.addEventListener('change', () => { cb.checked ? pilih.add(x.kode) : pilih.delete(x.kode); count.textContent = fmtN(tampil.length) + ' label · ' + fmtN(pilih.size) + ' dipilih'; kartu.classList.toggle('dipilih', cb.checked); });
       const kartu = h('div', { class: 'lbl-card' + (cb.checked ? ' dipilih' : '') },
-        h('div', { class: 'lbl-card-top' }, h('label', { class: 'check' }, cb, x.labelCetak ? 'Sudah dicetak' : h('b', { style: 'color:var(--amber)' }, 'Belum dicetak')),
+        h('div', { class: 'lbl-card-top' }, h('label', { class: 'check' }, cb, x.dihapus ? h('b', { style: 'color:var(--red)' }, 'Dihapus') : x.labelCetak ? 'Sudah dicetak' : h('b', { style: 'color:var(--amber)' }, 'Belum dicetak')),
           x.lvl ? qcBadge(x.teks) : null),
         labelEl(x, d.instansi),
         h('div', { class: 'lbl-card-foot' }, h('span', { class: 'muted' }, 'Sisa ' + fmtN(x.stok) + ' ' + (x.satuan || '')),
-          h('button', { type: 'button', class: 'link-btn', onclick: () => bukaCetakLabel([x], d.instansi, () => go('label')) }, icon('print'), 'Cetak')));
+          h('span', { style: 'display:flex;gap:10px;align-items:center' },
+            isAdmin ? h('button', { type: 'button', class: 'link-btn', style: x.dihapus ? '' : 'color:var(--red)', onclick: () => hapusLabel([x.kode], x.dihapus) }, icon(x.dihapus ? 'check' : 'x'), x.dihapus ? 'Kembalikan' : 'Hapus') : null,
+            x.dihapus ? null : h('button', { type: 'button', class: 'link-btn', onclick: () => bukaCetakLabel([x], d.instansi, () => go('label')) }, icon('print'), 'Cetak'))));
       grid.appendChild(kartu);
     });
   }
@@ -4574,6 +4707,7 @@ async function renderScan(v) {
   const terima = teks => {
     // Barcode BAST (BK…/BM…) selalu membuka serah terima, di mode apa pun
     if (RE_KODE_SERAH.test(String(teks).trim())) { setTimeout(() => openMandiri(String(teks).trim().toUpperCase()), 450); return { ok: true, pesan: 'BAST ' + String(teks).trim().toUpperCase() }; }
+    if (/^SP-/i.test(String(teks).trim())) return { ok: false, pesan: 'Ini barcode Surat Perintah. Scan barcode di kanan atas BAST.' };
     if (mode === 'serah') return { ok: false, pesan: 'Scan barcode di kanan atas BAST (BK…/BM…).' };
     if (mode === 'keluar') { const r = tambahKeKeranjang(teks); if (!r.ok) toast(r.pesan, true); return r; }
     const it = cariBarang(teks);
@@ -4716,7 +4850,15 @@ function bukaCheckout() {
       h('div', { class: 'field' }, h('label', { for: 'ug-file' }, 'Screenshot ACC/oke dari WhatsApp (wajib)'), ug.file,
         h('div', { class: 'hint' }, 'Screenshot yang dikirim user ke WhatsApp admin. Gambar atau PDF, maks. 10 MB.')),
       h('div', { class: 'field wide' }, h('label', { for: 'ug-alasan' }, 'Alasan urgent (wajib)'), ug.alasan));
-    ug.cb.addEventListener('change', () => { ug.on = ug.cb.checked; isi.classList.toggle('hidden', !ug.on); });
+    ug.cb.addEventListener('change', () => {
+      ug.on = ug.cb.checked; isi.classList.toggle('hidden', !ug.on);
+      // No. Surat Perintah urgent dibuat otomatis berurutan saat disimpan
+      const sp = ctl.noSppb && ctl.noSppb.el;
+      if (sp) {
+        if (ug.on) { sp.dataset.lama = sp.value; sp.value = ''; sp.disabled = true; sp.placeholder = 'Otomatis: SPPB-URGENT/(urutan)/bulan/tahun'; }
+        else { sp.disabled = false; sp.value = sp.dataset.lama || ''; sp.placeholder = ''; }
+      }
+    });
     ugBox = h('div', { class: 'panel', style: 'margin-bottom:14px;border-color:var(--amber)' }, h('div', { class: 'panel-body' },
       h('label', { class: 'check', for: 'ug-on' }, ug.cb, h('b', null, 'Pengambilan URGENT'), ' — sudah ACC Direktur lewat WhatsApp'),
       h('div', { class: 'hint', style: 'margin-top:4px' }, 'Boleh dicatat menyusul (mis. setelah libur atau dinas luar) dengan Tanggal = hari barang diambil. ' +
@@ -4776,6 +4918,7 @@ function selesaiKeluar(res, row, record) {
     title: 'Barang keluar tersimpan', sub: 'No. BAST Keluar ' + res.noFpb, size: 'narrow',
     body: h('div', { class: 'stack' },
       h('div', { class: 'bast-saved' }, 'Stok sudah berkurang. ' + fmtN(res.ids.length) + ' jenis barang tercatat di Barang Keluar dengan satu nomor.'),
+      res.urgent && res.noSppb ? h('div', { class: 'bast-saved', style: 'margin:0' }, 'No. Surat Perintah URGENT: ', h('b', null, res.noSppb)) : null,
       res.urgent ? h('div', { class: 'notice', style: 'margin:0' }, h('b', null, 'URGENT: '), 'bukti ACC tersimpan. Setelah BAST ditandatangani user dan admin, pindai lalu unggah di ',
         h('b', null, 'Scan Barcode → Serah terima → Urgent'), ' (atau kolom Lampiran PDF di Barang Keluar).') : null,
       h('p', { style: 'margin:0' }, 'Cetak Surat Perintah Pengambilan Barang (tanda tangan Direktur/Kepala Biro) dan BAST (2 rangkap) untuk ditandatangani bersama pengambil.'),
@@ -5160,7 +5303,9 @@ function fotoKecil(file) {
  * Pengunjung: scan barcode BAST → PIN dari email → scan label barang → 2 foto → Kirim.
  * Petugas yang login: tanpa PIN; foto mengikuti Pengaturan.
  */
+let cocokKartuRef = null; // pencocok kartu pengambil untuk dokumen yang sedang dibuka
 function openMandiri(kodeAwal) {
+  cocokKartuRef = null;
   const admin = bolehTulis();
   const st = { kode: String(kodeAwal || '').trim().toUpperCase(), pin: '', info: null, scan: new Set(), foto: {}, setuju: false, kirim: false };
   const body = h('div', { class: 'mdr' });
@@ -5192,6 +5337,7 @@ function openMandiri(kodeAwal) {
         h('b', null, 'Scan barcode di kanan atas BAST'),
         h('p', { class: 'muted' }, 'Kode serah terima berawalan BK (pengambilan) atau BM (penyerahan barang masuk).'),
         h('button', { type: 'button', class: 'scan-big', style: 'min-height:96px', onclick: () => bukaScanner({ judul: 'Scan barcode BAST', onKode: t => {
+          if (/^SP-/i.test(String(t).trim())) return { ok: false, pesan: 'Ini barcode Surat Perintah. Scan barcode di kanan atas BAST.' };
           if (!RE_KODE_SERAH.test(t)) return { ok: false, pesan: 'Ini bukan barcode BAST. Scan barcode di kanan atas BAST (BK…/BM…).' };
           kode.value = t.toUpperCase();
           setTimeout(() => (admin ? buka.click() : pin.focus()), 500);
@@ -5276,6 +5422,7 @@ function openMandiri(kodeAwal) {
     // Cocokkan kode label (dari kamera, scanner USB, atau diketik manual)
     const cocokLabel = t => {
       const k = String(t).trim().toUpperCase();
+      if (/^PG-/.test(k)) return typeof cocokKartuRef === 'function' ? cocokKartuRef(k) : { ok: false, pesan: 'Ini kartu pengambil. Scan di langkah "Scan kartu pengambil".' };
       const x = items.find(i => String(i.barcode).toUpperCase() === k || String(i.kode).toUpperCase() === k);
       if (!x) return { ok: false, pesan: 'Barang ini TIDAK ada di BAST ' + d.kode + '. ' + (keluar ? 'Ambil barang dengan label yang tertera di daftar.' : '') };
       if (x.blokir) return { ok: false, pesan: x.nama + ' berstatus ' + x.teks + '. Jangan diambil, hubungi admin gudang.' };
@@ -5306,6 +5453,54 @@ function openMandiri(kodeAwal) {
         formKetik, hasilKetik,
         admin ? h('div', { class: 'hint', style: 'margin-top:8px' }, 'Petugas: boleh langsung tekan Kirim walau label belum di-scan, cukup dengan kode BAST.') : null)));
 
+    // ---------- 2b. Kartu pengambil (Pengambilan Diwakilkan) ----------
+    const daftarPg = keluar && Array.isArray(d.pengambil) ? d.pengambil : [];
+    // (cocokKartuRef dipakai pemindai label: kartu yang ter-scan di sana tetap dicatat)
+    st.kartu = st.kartu || new Map(); // kode kartu → urutan orang
+    const tblPg = h('tbody');
+    const progresPg = h('b', { class: 'mdr-progres' });
+    const gambarPg = () => {
+      clear(tblPg);
+      const datangI = new Set(st.kartu.values());
+      daftarPg.forEach(o => tblPg.appendChild(h('tr', { class: datangI.has(o.i) ? 'mdr-ok' : '' },
+        h('td', null, h('b', null, o.nama), h('span', { class: 'sub' }, o.peran)),
+        h('td', { class: 'nowrap' }, datangI.has(o.i) ? h('span', { class: 'badge ok' }, 'Kartu di-scan') : h('span', { class: 'badge neutral' }, 'Belum')))));
+      progresPg.textContent = fmtN(st.kartu.size) + ' / ' + fmtN(daftarPg.length) + ' kartu di-scan';
+    };
+    const cocokKartu = t => {
+      const k = String(t).trim().toUpperCase();
+      const m = k.match(/^PG-(B[KM]\d{2}-\d+)-(\d+)-([0-9A-F]{4})$/);
+      if (!m) return { ok: false, pesan: 'Ini bukan kartu pengambil. Scan barcode di kartu pengambil (PG-…).' };
+      const kodeIni = String(st.kode || d.kode || '').trim().toUpperCase();
+      if (m[1] !== kodeIni) return { ok: false, pesan: 'Kartu ini milik BAST lain (' + m[1] + '), bukan ' + kodeIni + '. Ditolak.' };
+      const o = daftarPg.find(x => x.i === Number(m[2]));
+      if (!o) return { ok: false, pesan: 'Kartu tidak terdaftar di BAST ini. Ditolak.' };
+      if (st.kartu.has(k)) return { ok: false, pesan: 'Kartu ' + o.nama + ' sudah di-scan. Satu kartu hanya sekali.' };
+      if (st.kartu.size >= daftarPg.length) return { ok: false, pesan: 'Kartu melebihi jumlah pengambil (' + daftarPg.length + ' orang). Ditolak.' };
+      if (Array.from(st.kartu.values()).indexOf(o.i) >= 0) return { ok: false, pesan: 'Kartu untuk ' + o.nama + ' sudah di-scan. Ditolak.' };
+      st.kartu.set(k, o.i); gambarPg();
+      return { ok: true, pesan: o.nama + ' (' + o.peran + ')' };
+    };
+    cocokKartuRef = daftarPg.length ? cocokKartu : null;
+    if (daftarPg.length) {
+      const ketikPg = h('input', { class: 'input', placeholder: 'Contoh: PG-BK27-046-2-A1B2', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Kode kartu pengambil', style: 'flex:1;min-width:150px;max-width:280px' });
+      const hasilPg = h('div', { style: 'font-size:12.5px;margin-top:4px' });
+      gambarPg();
+      body.appendChild(h('div', { class: 'mdr-langkah' }, h('div', { class: 'mdr-no' }, '2b'),
+        h('div', { style: 'flex:1;min-width:0' }, h('b', null, 'Scan kartu pengambil'), ' ', progresPg,
+          h('p', { class: 'muted' }, 'Setiap orang yang datang men-scan Kartu Pengambil miliknya (dari email staf penanggung jawab). Minimal 1 kartu, paling banyak ' + daftarPg.length + ' kartu. Kartu lain atau kartu lebih dari jumlah nama ditolak sistem.'),
+          h('div', { class: 'table-wrap' }, h('table', { class: 'cart-tbl' }, h('thead', null, h('tr', null, h('th', null, 'Nama di formulir'), h('th', null, 'Kartu'))), tblPg)),
+          btn('Scan kartu pengambil', 'scan', () => bukaScanner({ judul: 'Scan kartu pengambil', terus: true, selesai: 'Selesai scan', onKode: cocokKartu,
+            info: () => h('div', null, progresPg.textContent) }), 'primary'),
+          h('form', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px', onsubmit: e => {
+            e.preventDefault();
+            const r = cocokKartu(ketikPg.value);
+            hasilPg.className = r.ok ? 'hint good' : 'form-error';
+            hasilPg.textContent = (r.ok ? '✓ ' : '') + r.pesan;
+            if (r.ok) ketikPg.value = '';
+          } }, ketikPg, h('button', { type: 'submit', class: 'btn small' }, icon('check'), 'Cocokkan kartu')), hasilPg)));
+    }
+
     // ---------- 2. Foto bukti ----------
     // Foto barang tambahan: boleh berkali-kali (satu foto per barang), tanpa kembali ke awal
     function fotoBarangLain() {
@@ -5319,7 +5514,11 @@ function openMandiri(kodeAwal) {
         st.fotoLain.forEach((f, i) => grid.appendChild(h('div', { class: 'mdr-lain' },
           f.preview ? h('img', { src: f.preview, alt: 'Foto barang ' + (i + 1) }) : h('span', null, 'Foto ' + (i + 1)),
           h('button', { type: 'button', class: 'mdr-lain-hapus', title: 'Hapus foto ini', onclick: () => { st.fotoLain.splice(i, 1); gambar(); } }, '×'))));
-        info.textContent = st.fotoLain.length ? st.fotoLain.length + ' foto barang (maks. ' + MAKS + ')' : 'Opsional. Tekan tombol di bawah untuk setiap barang.';
+        const wajibN = admin ? 0 : (keluar ? 3 : 2), adaN = st.fotoLain.length;
+        info.textContent = wajibN
+          ? (adaN >= wajibN ? '✓ ' + adaN + ' foto barang (wajib minimal ' + wajibN + ', maks. ' + MAKS + ')' : 'Wajib minimal ' + wajibN + ' foto barang — baru ' + adaN + '. Foto dari beberapa sisi/dus.')
+          : (adaN ? adaN + ' foto barang (maks. ' + MAKS + ')' : 'Opsional untuk petugas.');
+        info.style.color = wajibN && adaN < wajibN ? 'var(--red)' : '';
       };
       inp.addEventListener('change', async () => {
         const files = Array.from(inp.files || []);
@@ -5332,30 +5531,59 @@ function openMandiri(kodeAwal) {
       });
       gambar();
       return h('div', { class: 'mdr-foto', style: 'margin-top:10px;width:100%' },
-        h('b', null, 'Foto barang (boleh berkali-kali)'),
-        h('span', { class: 'muted', style: 'font-size:12.5px' }, 'Untuk pengambilan/penyerahan lebih dari satu barang: foto satu per satu.'),
+        h('b', null, admin ? 'Foto barang' : (keluar ? 'Foto barang (wajib min. 3)' : 'Foto barang tambahan (wajib min. 2)')),
+        h('span', { class: 'muted', style: 'font-size:12.5px' }, keluar ? 'Foto barang yang Anda ambil, dari beberapa sisi/dus. Tekan tombol di bawah untuk setiap foto.' : 'Bersama foto "Barang di gudang", total minimal 3 foto barang. Tekan tombol di bawah untuk setiap foto.'),
         grid, info, h('label', { class: 'btn small', for: 'mdr-lain' }, icon('plus'), 'Tambah foto barang'), inp);
     }
     const fotoInput = (k, judul, hint) => {
-      const inp = h('input', { type: 'file', accept: 'image/' + '*,application/pdf', capture: 'environment', class: 'hidden', id: 'mdr-' + k });
+      // Foto BAST & Surat Perintah: sistem membaca barcode di foto. BAST = kode dokumen ini, Surat Perintah = "SP-" + kode ini.
+      const jenisDok = k === (keluar ? 'foto2' : 'foto1') ? 'bast' : (keluar && k === 'foto1' ? 'sp' : '');
+      const inp = h('input', { type: 'file', accept: jenisDok ? 'image/' + '*' : 'image/' + '*,application/pdf', capture: 'environment', class: 'hidden', id: 'mdr-' + k });
       const prev = h('div', { class: 'mdr-foto-prev' }, h('span', { class: 'muted' }, 'Belum ada foto'));
+      const ket = h('div', { style: 'width:100%;font-size:13px' });
       inp.addEventListener('change', async () => {
         const f = inp.files && inp.files[0];
+        inp.value = '';
         if (!f) return;
-        clear(prev).appendChild(h('span', { class: 'muted' }, 'Memproses foto…'));
+        st.foto[k] = null;
+        if (jenisDok) st[jenisDok + 'Barcode'] = '';
+        clear(ket);
+        clear(prev).appendChild(h('span', { class: 'muted' }, jenisDok ? 'Membaca dokumen…' : 'Memproses foto…'));
         try {
+          if (jenisDok) {
+            if (!/^image\//.test(f.type || 'image/')) throw new Error('Harus berupa foto (JPG/PNG), bukan PDF.');
+            const kodeIni = String(st.kode || d.kode || '').trim().toUpperCase();
+            const harus = jenisDok === 'sp' ? 'SP-' + kodeIni : kodeIni;
+            const namaDok = jenisDok === 'sp' ? 'Surat Perintah' : 'BAST';
+            let terbaca = '';
+            try { terbaca = await bacaBarcodeFotoBast(f); }
+            catch (e) { throw new Error('Pemindai belum siap (periksa internet), lalu ambil foto ' + namaDok + ' lagi.'); }
+            if (!terbaca) throw new Error('Dokumen tidak dikenali. Pastikan yang difoto adalah lembar ' + namaDok + ' (bukan dokumen lain), seluruh lembar masuk foto, barcode di kanan atas terlihat jelas, terang, dan tidak buram.');
+            if (terbaca !== harus) {
+              if (jenisDok === 'bast' && /^SP-/.test(terbaca)) throw new Error('Ini foto Surat Perintah, bukan BAST. Foto lembar BAST.');
+              if (jenisDok === 'sp' && terbaca === kodeIni) throw new Error('Ini foto BAST, bukan Surat Perintah. Foto lembar Surat Perintah.');
+              if (jenisDok === 'sp' && /^B[KM]\d{2}-\d+$/.test(terbaca)) throw new Error('Ini foto BAST (' + terbaca + '), bukan Surat Perintah. Foto lembar Surat Perintah.');
+              throw new Error('Ini ' + namaDok + ' dokumen lain (' + terbaca + '), bukan milik ' + kodeIni + '. Foto ' + namaDok + ' yang benar.');
+            }
+            st[jenisDok + 'Barcode'] = terbaca;
+          }
           st.foto[k] = await fotoKecil(f);
           clear(prev).appendChild(st.foto[k].preview ? h('img', { src: st.foto[k].preview, alt: judul }) : h('span', null, icon('file'), ' ' + (st.foto[k].nama || 'PDF')));
-        } catch (e) { st.foto[k] = null; clear(prev).appendChild(h('span', { class: 'form-error' }, e.message)); }
+          if (jenisDok) ket.appendChild(h('span', { class: 'badge ok', style: 'white-space:normal' }, (jenisDok === 'sp' ? 'Surat Perintah' : 'BAST') + ' dikenali: ' + st[jenisDok + 'Barcode']));
+        } catch (e) {
+          st.foto[k] = null;
+          if (jenisDok) { st[jenisDok + 'Barcode'] = ''; try { bunyiScan(false); } catch (x) { /* abaikan */ } clear(prev).appendChild(h('span', { class: 'muted' }, 'Foto ditolak')); ket.appendChild(h('div', { class: 'form-error' }, e.message)); }
+          else clear(prev).appendChild(h('span', { class: 'form-error' }, e.message));
+        }
       });
-      return h('div', { class: 'mdr-foto' }, h('b', null, judul), h('span', { class: 'muted', style: 'font-size:12.5px' }, hint), prev,
+      return h('div', { class: 'mdr-foto' }, h('b', null, judul), h('span', { class: 'muted', style: 'font-size:12.5px' }, hint), prev, ket,
         h('label', { class: 'btn small', for: 'mdr-' + k }, icon('file'), 'Ambil foto'), inp);
     };
     body.appendChild(h('div', { class: 'mdr-langkah' }, h('div', { class: 'mdr-no' }, '3'),
       h('div', { style: 'flex:1;min-width:0' }, h('b', null, 'Foto bukti'), admin ? h('span', { class: 'muted' }, ' (petugas: opsional)') : null,
         h('div', { class: 'mdr-foto-grid' },
-          keluar ? fotoInput('foto1', 'Surat Perintah', 'Sudah ditandatangani Direktur/Kepala Biro.') : fotoInput('foto1', 'BAST', 'Sudah Anda tandatangani.'),
-          keluar ? fotoInput('foto2', 'BAST', 'Sudah Anda tandatangani (PIHAK KEDUA).') : fotoInput('foto2', 'Barang di gudang', 'Barang yang sudah ditaruh & berlabel.')),
+          keluar ? fotoInput('foto1', 'Surat Perintah', 'Sudah ditandatangani Direktur/Kepala Biro. Foto seluruh lembar, barcode kanan atas (SP-…) harus terlihat.') : fotoInput('foto1', 'BAST', 'Sudah ditandatangani Anda & petugas gudang. Foto seluruh lembar, barcode kanan atas harus terlihat.'),
+          keluar ? fotoInput('foto2', 'BAST', 'Sudah ditandatangani petugas gudang & Anda. Foto seluruh lembar, barcode kanan atas harus terlihat.') : fotoInput('foto2', 'Barang di gudang', 'Barang yang sudah ditaruh & berlabel.')),
         fotoBarangLain())));
 
     // ---------- 3. Pernyataan & kirim ----------
@@ -5367,13 +5595,18 @@ function openMandiri(kodeAwal) {
       err.classList.add('hidden');
       const belum = items.filter(x => !st.scan.has(x.kode));
       if (belum.length && !admin) return gagal('Scan dulu label: ' + belum.map(x => x.nama).join(', ') + '.');
-      if (!admin && (!st.foto.foto1 || !st.foto.foto2)) return gagal('Ambil kedua foto bukti dulu.');
+      if (!admin && daftarPg.length && !st.kartu.size) return gagal('Scan kartu pengambil dulu (minimal 1 orang yang datang).');
+      if (!admin && !st.foto.foto1) return gagal(keluar ? 'Foto Surat Perintah wajib diunggah (harus dikenali sistem).' : 'Foto BAST wajib diunggah (harus dikenali sistem).');
+      if (!admin && !st.foto.foto2) return gagal(keluar ? 'Foto BAST wajib diunggah (harus dikenali sistem).' : 'Foto barang di gudang wajib diunggah.');
+      const wajibLain = keluar ? 3 : 2, adaLain = (st.fotoLain || []).length;
+      if (!admin && adaLain < wajibLain) return gagal(keluar ? 'Foto barang wajib minimal 3 (baru ' + adaLain + ').' : 'Foto barang wajib total 3: foto "Barang di gudang" + minimal 2 foto barang lagi (baru ' + adaLain + ').');
       if (!admin && !setuju.checked) return gagal('Centang pernyataan dulu.');
       kirim.disabled = true; kirim.lastChild.textContent = 'Mengirim…';
       try {
         const r = await call('mandiriSelesai', { kode: st.kode, pin: st.pin, scan: Array.from(st.scan), setuju: setuju.checked || admin,
           foto1: st.foto.foto1 ? { data: st.foto.foto1.data, mime: st.foto.foto1.mime } : null,
           foto2: st.foto.foto2 ? { data: st.foto.foto2.data, mime: st.foto.foto2.mime } : null,
+          bastBarcode: st.bastBarcode || '', spBarcode: st.spBarcode || '', kartu: Array.from((st.kartu || new Map()).keys()),
           fotoLain: (st.fotoLain || []).map(f => ({ data: f.data, mime: f.mime })) });
         st.info = r.info;
         clear(body); clear(foot);
@@ -5393,6 +5626,59 @@ function openMandiri(kodeAwal) {
 }
 
 /** Panel petugas: serah terima yang menunggu & serah terima mandiri yang perlu dicek. */
+/**
+ * Baca barcode dari FOTO dokumen (BAST / Surat Perintah) (gratis, di HP, tanpa layanan luar).
+ * Dicoba pada foto utuh, lalu potongan kanan atas & bagian atas yang diperbesar (barcode kecil di kanan atas).
+ * Mengembalikan teks barcode (huruf besar) atau '' bila tidak terbaca.
+ */
+async function bacaBarcodeFotoBast(file) {
+  await muatScanLib();
+  let el = document.getElementById('bast-scan-file');
+  if (!el) { el = h('div', { id: 'bast-scan-file', style: 'position:absolute;left:-9999px;top:0;width:10px;height:10px;overflow:hidden' }); document.body.appendChild(el); }
+  const coba = async f => {
+    const r = new (libScan().Html5Qrcode)('bast-scan-file', { formatsToSupport: formatScan(), verbose: false });
+    try { return String(await r.scanFile(f, false) || '').trim().toUpperCase(); }
+    catch (e) { return ''; }
+    finally { try { r.clear(); } catch (e) { /* abaikan */ } }
+  };
+  let t = '';
+  let gbr;
+  try { gbr = await createImageBitmap(file); }
+  catch (e) {
+    gbr = await new Promise((res, rej) => { const i = new Image(); const u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); rej(e); }; i.src = u; });
+  }
+  // Pembaca barcode bawaan HP (Chrome Android) bila ada: paling kuat untuk foto utuh
+  if ('BarcodeDetector' in window) {
+    try {
+      const det = new BarcodeDetector({ formats: ['code_128'] });
+      const hasil = await det.detect(gbr);
+      const k = hasil.map(x => String(x.rawValue || '').trim().toUpperCase()).find(Boolean);
+      if (k) return k;
+    } catch (e) { /* lanjut dengan pustaka pemindai */ }
+  }
+  t = await coba(file);
+  if (t) return t;
+  const W = gbr.width, H = gbr.height;
+  // [x, y, lebar, tinggi] dalam proporsi foto; diperbesar/diperkecil ke lebar ±1400 px
+  const potongan = [[0.45, 0, 0.55, 0.3, 1400], [0.55, 0, 0.45, 0.22, 2000], [0.3, 0, 0.7, 0.45, 1400], [0, 0, 1, 0.5, 1600], [0, 0, 1, 1, 1600]];
+  for (const [px, py, pw, ph, target] of potongan) {
+    const sw = Math.max(1, Math.round(W * pw)), sh = Math.max(1, Math.round(H * ph));
+    const skala = Math.min(4, target / sw);
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw * skala); c.height = Math.round(sh * skala);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    try { ctx.filter = 'grayscale(1) contrast(1.6)'; } catch (e) { /* tanpa filter */ }
+    ctx.drawImage(gbr, Math.round(W * px), Math.round(H * py), sw, sh, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    if (!blob) continue;
+    t = await coba(new File([blob], 'potongan.png', { type: 'image/png' }));
+    if (t) return t;
+  }
+  return '';
+}
+
 async function panelSerah(wadah) {
   clear(wadah).appendChild(loadingBlock('Memuat serah terima…'));
   let d;
